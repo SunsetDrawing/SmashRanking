@@ -1,0 +1,30 @@
+﻿# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# Données collectées
+data/raw/
+
+# Exports générés
+exports/
+
+# Logs
+logs/
+*.log
+
+# Environnements et éditeurs
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

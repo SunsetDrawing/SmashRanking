@@ -1,0 +1,495 @@
+
+import json
+import csv
+
+from config.settings import (
+    EVENT_ENTRANTS_FILE,
+    SUPERMAJOR_FILE,
+    RANKING_JSON_FILE,
+    RANKING_CSV_FILE,
+)
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+RANK_MULTIPLIERS = {
+    "C": 1.50,
+    "D": 1.25,
+}
+
+CATEGORY_MULTIPLIERS = {
+    "STANDARD": 1.00,
+    "AMATEUR": 0.50,
+    "ONLINE": 0.75,
+}
+
+SWISS_KEYWORDS = ("swiss",)
+LADDER_KEYWORDS = ("ladder",)
+AMATEUR_KEYWORDS = ("via redemptionis",)
+
+
+# ============================================================
+# CHARGEMENT DES DONNÉES
+# ============================================================
+
+def load_json(path):
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Fichier introuvable : {path}"
+        )
+
+    with path.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+# ============================================================
+# CLASSIFICATION
+# ============================================================
+
+def classify_event(event_name, is_online):
+    name = event_name.lower()
+
+    if any(word in name for word in LADDER_KEYWORDS):
+        return "EXCLUDED_LADDER"
+
+    if any(word in name for word in SWISS_KEYWORDS):
+        return "EXCLUDED_SWISS"
+
+    if any(word in name for word in AMATEUR_KEYWORDS):
+        return "AMATEUR"
+
+    if is_online:
+        return "ONLINE"
+
+    return "STANDARD"
+
+
+# ============================================================
+# UPSET FACTORS
+# ============================================================
+
+def get_qualifying_ufs(matches):
+    qualifying = []
+
+    for match in matches:
+        uf = match.get("upset_factor")
+
+        if uf is None:
+            continue
+
+        if uf >= 2:
+            qualifying.append(uf)
+
+    return qualifying
+
+
+# ============================================================
+# EXPORTS
+# ============================================================
+
+def export_results(results):
+    RANKING_JSON_FILE.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    RANKING_CSV_FILE.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    with RANKING_JSON_FILE.open(
+        "w",
+        encoding="utf-8",
+    ) as file:
+        json.dump(
+            results,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    if not results:
+        print("Aucun résultat à exporter.")
+        return
+
+    fieldnames = list(results[0].keys())
+
+    with RANKING_CSV_FILE.open(
+        "w",
+        encoding="utf-8-sig",
+        newline="",
+    ) as file:
+
+        writer = csv.DictWriter(
+            file,
+            fieldnames=fieldnames,
+        )
+
+        writer.writeheader()
+
+        for result in results:
+            row = result.copy()
+
+            row["qualifying_uf_values"] = json.dumps(
+                row["qualifying_uf_values"]
+            )
+
+            row["anomalies"] = json.dumps(
+                row["anomalies"],
+                ensure_ascii=False,
+            )
+
+            writer.writerow(row)
+
+
+# ============================================================
+# CALCUL DU CLASSEMENT
+# ============================================================
+
+def build_ranking():
+    startgg_events = load_json(EVENT_ENTRANTS_FILE)
+    supermajor_events = load_json(SUPERMAJOR_FILE)
+
+    supermajor_by_id = {
+        str(item["startgg_event_id"]): item
+        for item in supermajor_events
+    }
+
+    results = []
+
+    for sg in startgg_events:
+
+        event_id = str(sg["eventId"])
+        event_name = sg["event"]
+        tournament = sg["tournament"]
+
+        sm = supermajor_by_id.get(event_id)
+
+        # Start.gg reste la source de référence.
+        participants = sg.get("numEntrants")
+        placement = sg.get("placement")
+        online_sg = bool(sg.get("isOnline", False))
+
+        # ----------------------------------------------------
+        # DONNÉES SUPERMAJOR
+        # ----------------------------------------------------
+
+        if sm is not None:
+
+            event_data = sm.get("event", {})
+            matches = sm.get("matches", [])
+
+            online_sm = bool(event_data.get("online", False))
+            online_mismatch = online_sg != online_sm
+
+            # Rang de l'événement, jamais celui du joueur.
+            tier_data = event_data.get("defacto_tier") or {}
+            rank = tier_data.get("tier")
+
+            supermajor_participants = event_data.get(
+                "num_entrants"
+            )
+
+            supermajor_placement = (
+                sm.get("player", {}).get("placement")
+            )
+
+            qualifying_ufs = get_qualifying_ufs(matches)
+
+        else:
+
+            event_data = {}
+            matches = []
+
+            online_sm = None
+            online_mismatch = False
+
+            rank = None
+
+            supermajor_participants = None
+            supermajor_placement = None
+
+            qualifying_ufs = []
+
+        # ----------------------------------------------------
+        # CLASSIFICATION
+        # ----------------------------------------------------
+
+        is_online = online_sg or bool(online_sm)
+
+        classification = classify_event(
+            event_name,
+            is_online,
+        )
+
+        excluded = classification.startswith("EXCLUDED")
+
+        rank_multiplier = RANK_MULTIPLIERS.get(rank, 1.0)
+
+        category_multiplier = CATEGORY_MULTIPLIERS.get(
+            classification,
+            1.0,
+        )
+
+        # Les multiplicateurs de catégorie ne se cumulent pas.
+        # Amateur + Online : on conserve le multiplicateur
+        # le plus élevé, soit 0.75.
+        if classification == "AMATEUR" and is_online:
+            category_multiplier = max(0.50, 0.75)
+
+        # ----------------------------------------------------
+        # POINTS DE PLACEMENT
+        # ----------------------------------------------------
+
+        if participants is not None and placement is not None:
+            base_placement = participants - placement
+        else:
+            base_placement = None
+
+        # ----------------------------------------------------
+        # POINTS UF
+        # ----------------------------------------------------
+
+        # Les points UF ne sont jamais multipliés.
+        uf_points = sum(qualifying_ufs) * 10
+
+        # ----------------------------------------------------
+        # SCORE FINAL
+        # ----------------------------------------------------
+
+        if excluded:
+
+            placement_score = 0
+            uf_points = 0
+            total_score = 0
+
+        elif base_placement is not None:
+
+            placement_score = (
+                base_placement
+                * rank_multiplier
+                * category_multiplier
+            )
+
+            total_score = placement_score + uf_points
+
+        else:
+
+            placement_score = None
+            total_score = None
+
+        # ----------------------------------------------------
+        # ANOMALIES
+        # ----------------------------------------------------
+
+        anomalies = []
+
+        if sm is None:
+            anomalies.append("SUPERMAJOR_ABSENT")
+
+        if (
+            participants is not None
+            and placement is not None
+            and placement > participants
+        ):
+            anomalies.append(
+                "PLACEMENT_SUPERIEUR_AUX_PARTICIPANTS"
+            )
+
+        if online_mismatch:
+            anomalies.append("ONLINE_INCOHERENT")
+
+        if (
+            supermajor_participants is not None
+            and participants != supermajor_participants
+        ):
+            anomalies.append("NOMBRE_PARTICIPANTS_DIFFERENT")
+
+        if (
+            supermajor_placement is not None
+            and placement != supermajor_placement
+        ):
+            anomalies.append("PLACEMENT_DIFFERENT")
+
+        # ----------------------------------------------------
+        # ENREGISTREMENT
+        # ----------------------------------------------------
+
+        result = {
+            "event_id": event_id,
+            "tournament": tournament,
+            "event": event_name,
+            "classification": classification,
+            "excluded": excluded,
+
+            "participants_startgg": participants,
+            "participants_supermajor": supermajor_participants,
+
+            "placement_startgg": placement,
+            "placement_supermajor": supermajor_placement,
+
+            "base_placement_points": base_placement,
+
+            "rank": rank,
+            "rank_multiplier": rank_multiplier,
+            "category_multiplier": category_multiplier,
+
+            "is_online": is_online,
+            "online_mismatch": online_mismatch,
+
+            "qualifying_uf_values": qualifying_ufs,
+            "uf_points": uf_points,
+
+            "placement_score": placement_score,
+            "total_score": total_score,
+
+            "match_count": len(matches),
+            "anomalies": anomalies,
+
+            "ranking_position": None,
+        }
+
+        results.append(result)
+
+    # ========================================================
+    # CONSTRUCTION DU CLASSEMENT
+    # ========================================================
+
+    ranked = [
+        result
+        for result in results
+        if (
+            not result["excluded"]
+            and result["total_score"] is not None
+        )
+    ]
+
+    # Tri décroissant, avec stabilité en cas d'égalité.
+    ranked.sort(
+        key=lambda result: result["total_score"],
+        reverse=True,
+    )
+
+    for index, result in enumerate(ranked, start=1):
+        result["ranking_position"] = index
+
+    ranked_ids = {
+        result["event_id"]
+        for result in ranked
+    }
+
+    unranked = [
+        result
+        for result in results
+        if result["event_id"] not in ranked_ids
+    ]
+
+    final_results = ranked + unranked
+
+    # ========================================================
+    # EXPORTS
+    # ========================================================
+
+    export_results(final_results)
+
+    # ========================================================
+    # BILAN FINAL
+    # ========================================================
+
+    total_placement = sum(
+        result["placement_score"] or 0
+        for result in ranked
+    )
+
+    total_uf = sum(
+        result["uf_points"]
+        for result in ranked
+    )
+
+    total_points = sum(
+        result["total_score"]
+        for result in ranked
+    )
+
+    print("\n========== CLASSEMENT 2026 ==========\n")
+
+    for result in ranked:
+
+        print(
+            f"{result['ranking_position']:>2}. "
+            f"{result['tournament']} — {result['event']}\n"
+
+            f"    Placement : "
+            f"{result['placement_startgg']} / "
+            f"{result['participants_startgg']}\n"
+
+            f"    Rang : "
+            f"{result['rank'] or 'Non classé'} "
+            f"(x{result['rank_multiplier']})\n"
+
+            f"    Catégorie : "
+            f"{result['classification']} "
+            f"(x{result['category_multiplier']})\n"
+
+            f"    Placement : "
+            f"{result['placement_score']}\n"
+
+            f"    UF : "
+            f"{result['qualifying_uf_values']} "
+            f"= {result['uf_points']} points\n"
+
+            f"    TOTAL : "
+            f"{result['total_score']}\n"
+        )
+
+    # ========================================================
+    # RÉCAPITULATIF
+    # ========================================================
+
+    excluded_count = sum(
+        1
+        for result in results
+        if result["excluded"]
+    )
+
+    print("================ BILAN =================")
+
+    print(f"Événements récupérés : {len(results)}")
+    print(f"Événements classés : {len(ranked)}")
+    print(f"Événements exclus : {excluded_count}")
+
+    print(f"Points de placement : {total_placement:.2f}")
+    print(f"Points UF : {total_uf}")
+    print(f"TOTAL : {total_points:.2f}")
+
+    # ========================================================
+    # ANOMALIES
+    # ========================================================
+
+    print("\n========== ANOMALIES À EXAMINER ==========")
+
+    for result in final_results:
+
+        if result["anomalies"]:
+
+            print(
+                f"{result['tournament']} — "
+                f"{result['event']} : "
+                f"{', '.join(result['anomalies'])}"
+            )
+
+    # ========================================================
+    # FIN
+    # ========================================================
+
+    print("\nFichiers générés :")
+    print(RANKING_CSV_FILE)
+    print(RANKING_JSON_FILE)
+
+    print("\nTraitement terminé.")
+
+
+if __name__ == "__main__":
+    build_ranking()
