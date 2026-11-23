@@ -1,6 +1,8 @@
 
 import json
 import time
+from pathlib import Path
+
 import requests
 
 from config.settings import (
@@ -8,11 +10,15 @@ from config.settings import (
     SUPERMAJOR_AUTHORIZATION,
     SUPERMAJOR_ORIGIN,
     SUPERMAJOR_REFERER,
-    SUPERMAJOR_PLAYER_ID,
-    EVENT_ENTRANTS_FILE,
-    SUPERMAJOR_FILE,
-    SUPERMAJOR_ERRORS_FILE,
+    RANKING_YEAR,
 )
+from config.players import get_player
+from config.identity import (
+    resolve_player_identity,
+    validate_supermajor_identity,
+)
+from config.paths import get_player_paths
+
 
 # ==================================================
 # CONFIGURATION
@@ -23,15 +29,12 @@ API_URL = (
     "/functions/v1/player-at-event-v2"
 )
 
-PLAYER_ID = SUPERMAJOR_PLAYER_ID
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+EVENT_MAPPING_FILE = PROJECT_DIR / "config" / "supermajor_events.json"
 
-HEADERS = {
-    "apikey": SUPERMAJOR_API_KEY,
-    "Authorization": SUPERMAJOR_AUTHORIZATION,
-    "Origin": SUPERMAJOR_ORIGIN,
-    "Referer": SUPERMAJOR_REFERER,
-    "Content-Type": "application/json",
-}
+REQUEST_TIMEOUT = 45
+EVENT_DELAY = 0.4
+
 
 # ==================================================
 # SAUVEGARDE
@@ -40,29 +43,115 @@ HEADERS = {
 def save_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(path, "w", encoding="utf-8") as file:
+    temporary_path = path.with_suffix(path.suffix + ".tmp")
+
+    with temporary_path.open("w", encoding="utf-8") as file:
         json.dump(data, file, ensure_ascii=False, indent=2)
+
+    temporary_path.replace(path)
+
+
+# ==================================================
+# CONFIGURATION SUPERMAJOR
+# ==================================================
+
+def validate_environment():
+    required = {
+        "SUPERMAJOR_API_KEY": SUPERMAJOR_API_KEY,
+        "SUPERMAJOR_AUTHORIZATION": SUPERMAJOR_AUTHORIZATION,
+        "SUPERMAJOR_ORIGIN": SUPERMAJOR_ORIGIN,
+        "SUPERMAJOR_REFERER": SUPERMAJOR_REFERER,
+    }
+
+    missing = [
+        name for name, value in required.items()
+        if not value
+    ]
+
+    if missing:
+        raise RuntimeError(
+            "Variables manquantes dans .env : "
+            + ", ".join(missing)
+        )
+
+
+def build_headers():
+    return {
+        "apikey": SUPERMAJOR_API_KEY,
+        "Authorization": SUPERMAJOR_AUTHORIZATION,
+        "Origin": SUPERMAJOR_ORIGIN,
+        "Referer": SUPERMAJOR_REFERER,
+        "Content-Type": "application/json",
+    }
+
+
+def load_event_mapping():
+    if not EVENT_MAPPING_FILE.exists():
+        raise FileNotFoundError(
+            f"Table de correspondance introuvable : "
+            f"{EVENT_MAPPING_FILE}"
+        )
+
+    with EVENT_MAPPING_FILE.open("r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    if not isinstance(data, dict):
+        raise RuntimeError(
+            "Format invalide dans supermajor_events.json."
+        )
+
+    mapping = data.get("events")
+
+    if not isinstance(mapping, dict):
+        raise RuntimeError(
+            "La clé 'events' doit contenir un dictionnaire."
+        )
+
+    normalized = {}
+
+    for startgg_id, supermajor_id in mapping.items():
+        startgg_id = str(startgg_id).strip()
+        supermajor_id = str(supermajor_id).strip()
+
+        if not startgg_id or not supermajor_id:
+            raise RuntimeError(
+                "Identifiant vide dans la table de correspondance."
+            )
+
+        if startgg_id in normalized:
+            raise RuntimeError(
+                f"Identifiant start.gg dupliqué : {startgg_id}"
+            )
+
+        normalized[startgg_id] = supermajor_id
+
+    supermajor_ids = list(normalized.values())
+
+    if len(supermajor_ids) != len(set(supermajor_ids)):
+        raise RuntimeError(
+            "Un identifiant Supermajor est associé à plusieurs événements."
+        )
+
+    return normalized
 
 
 # ==================================================
 # REQUÊTE SUPERMAJOR
 # ==================================================
 
-def fetch_event(session, event_info):
+def fetch_event(session, event_info, player_id, supermajor_event_id):
     startgg_event_id = str(event_info["eventId"])
-    supermajor_event_id = "S" + startgg_event_id
 
     payload = {
-        "playerId": PLAYER_ID,
+        "playerId": player_id,
         "eventId": supermajor_event_id,
         "limitToOldRankings": False,
     }
 
     response = session.post(
         API_URL,
-        headers=HEADERS,
         json=payload,
-        timeout=45,
+        timeout=REQUEST_TIMEOUT,
     )
 
     response.raise_for_status()
@@ -70,7 +159,9 @@ def fetch_event(session, event_info):
     data = response.json()
 
     if "data" not in data:
-        raise RuntimeError("Réponse sans clé data")
+        raise RuntimeError(
+            "Réponse Supermajor sans clé data."
+        )
 
     result = data["data"]
 
@@ -78,20 +169,15 @@ def fetch_event(session, event_info):
     player = result.get("player") or {}
     matches = result.get("matches")
 
-    if matches is None:
-        raise RuntimeError(
-            "La réponse ne contient pas de liste matches"
-        )
-
     if not isinstance(matches, list):
         raise RuntimeError(
-            "Le champ matches n'est pas une liste"
+            "La réponse ne contient pas une liste matches valide."
         )
 
     returned_player_id = player.get("player_id")
     returned_event_id = event.get("event_id")
 
-    if returned_player_id != PLAYER_ID:
+    if returned_player_id != player_id:
         raise RuntimeError(
             f"Joueur inattendu : {returned_player_id}"
         )
@@ -117,78 +203,114 @@ def fetch_event(session, event_info):
 # COLLECTE
 # ==================================================
 
-def main():
-    if not EVENT_ENTRANTS_FILE.exists():
+def collect_supermajor(player, year=None):
+    if year is None:
+        year = RANKING_YEAR
+
+    validate_environment()
+
+    # Résolution et validation de l'identité.
+    identity = resolve_player_identity(player)
+    validate_supermajor_identity(identity)
+
+    player_id = identity["supermajor_player_id"]
+
+    # Chemins propres au joueur.
+    paths = get_player_paths(player.tag, year)
+    paths.create_directories()
+
+    if not paths.event_entrants.exists():
         raise FileNotFoundError(
-            f"Fichier introuvable : {EVENT_ENTRANTS_FILE}"
+            "Archive des inscriptions introuvable : "
+            f"{paths.event_entrants}"
         )
 
-    required = {
-        "SUPERMAJOR_API_KEY": SUPERMAJOR_API_KEY,
-        "SUPERMAJOR_AUTHORIZATION": SUPERMAJOR_AUTHORIZATION,
-        "SUPERMAJOR_ORIGIN": SUPERMAJOR_ORIGIN,
-        "SUPERMAJOR_REFERER": SUPERMAJOR_REFERER,
-    }
-
-    missing = [
-        name for name, value in required.items()
-        if not value
-    ]
-
-    if missing:
-        raise RuntimeError(
-            "Variables manquantes dans .env : "
-            + ", ".join(missing)
-        )
-
-    with open(EVENT_ENTRANTS_FILE, "r", encoding="utf-8") as file:
+    with paths.event_entrants.open("r", encoding="utf-8") as file:
         events = json.load(file)
+
+    if not isinstance(events, list):
+        raise RuntimeError(
+            "L'archive des inscriptions doit être une liste."
+        )
+
+    mapping = load_event_mapping()
 
     results = []
     errors = []
 
-    print("=" * 50)
-    print("       SMASH RANKING - SUPERMAJOR COLLECTOR")
-    print("=" * 50)
+    print("=" * 60)
+    print("SMASH RANKING - SUPERMAJOR COLLECTOR")
+    print("=" * 60)
 
-    print(f"\n{len(events)} événements à traiter.")
-    print(f"Joueur : {PLAYER_ID}\n")
+    print(f"Joueur : {player.tag}")
+    print(f"Supermajor ID : {player_id}")
+    print(f"Année : {year}")
+    print(f"Événements start.gg : {len(events)}")
+    print(f"Correspondances disponibles : {len(mapping)}")
 
     with requests.Session() as session:
+        session.headers.update(build_headers())
 
         for index, event_info in enumerate(events, start=1):
+            startgg_event_id = str(event_info["eventId"])
             tournament = event_info["tournament"]
             event_name = event_info["event"]
 
             print(
-                f"[{index}/{len(events)}] "
+                f"\n[{index}/{len(events)}] "
                 f"{tournament} — {event_name}"
             )
 
-            try:
-                result = fetch_event(session, event_info)
-                results.append(result)
+            supermajor_event_id = mapping.get(startgg_event_id)
 
-                print(
-                    f"  Matchs récupérés : "
-                    f"{result['match_count']}"
+            if supermajor_event_id is None:
+                message = (
+                    "Aucun identifiant Supermajor dans "
+                    "la table de correspondance."
                 )
 
-            except Exception as error:
-                print(f"  ERREUR : {error}")
+                print(f"  NON MAPPÉ : {message}")
 
                 errors.append({
-                    "eventId": event_info["eventId"],
+                    "eventId": startgg_event_id,
                     "tournament": tournament,
                     "event": event_name,
-                    "error": str(error),
+                    "error": "SUPERMAJOR_MAPPING_MISSING",
+                    "details": message,
                 })
 
-            # Sauvegarde progressive après chaque événement
-            save_json(SUPERMAJOR_FILE, results)
-            save_json(SUPERMAJOR_ERRORS_FILE, errors)
+            else:
+                try:
+                    result = fetch_event(
+                        session=session,
+                        event_info=event_info,
+                        player_id=player_id,
+                        supermajor_event_id=supermajor_event_id,
+                    )
 
-            time.sleep(0.4)
+                    results.append(result)
+
+                    print(
+                        f"  Matchs récupérés : "
+                        f"{result['match_count']}"
+                    )
+
+                except Exception as error:
+                    print(f"  ERREUR : {error}")
+
+                    errors.append({
+                        "eventId": startgg_event_id,
+                        "supermajorEventId": supermajor_event_id,
+                        "tournament": tournament,
+                        "event": event_name,
+                        "error": str(error),
+                    })
+
+            # Sauvegarde progressive.
+            save_json(paths.supermajor, results)
+            save_json(paths.supermajor_errors, errors)
+
+            time.sleep(EVENT_DELAY)
 
     # ==================================================
     # BILAN
@@ -217,20 +339,31 @@ def main():
         for match in eligible_matches
     )
 
-    print("\n" + "=" * 50)
-    print("                  BILAN FINAL")
-    print("=" * 50)
+    print("\n" + "=" * 60)
+    print("BILAN FINAL")
+    print("=" * 60)
 
-    print(f"Événements traités : {len(events)}")
+    print(f"Événements examinés : {len(events)}")
     print(f"Événements récupérés : {len(results)}")
-    print(f"Événements en erreur : {len(errors)}")
+    print(f"Événements en erreur ou non mappés : {len(errors)}")
     print(f"Matchs récupérés : {total_matches}")
     print(f"Somme totale des UF : {total_uf}")
     print(f"Matchs avec UF >= 2 : {len(eligible_matches)}")
-    print(f"Points UF : {uf_points}")
+    print(f"Points UF bruts : {uf_points}")
 
-    print(f"\nDonnées : {SUPERMAJOR_FILE}")
-    print(f"Erreurs : {SUPERMAJOR_ERRORS_FILE}")
+    print(f"\nDonnées : {paths.supermajor}")
+    print(f"Erreurs : {paths.supermajor_errors}")
+
+    return results
+
+
+# ==================================================
+# POINT D'ENTRÉE
+# ==================================================
+
+def main():
+    player = get_player("SUNSET")
+    return collect_supermajor(player, RANKING_YEAR)
 
 
 if __name__ == "__main__":

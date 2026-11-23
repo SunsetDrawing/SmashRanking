@@ -1,21 +1,22 @@
 
 import json
 import time
+
 import requests
 
 from config.settings import (
     STARTGG_TOKEN,
     STARTGG_API_URL,
-    EVENT_ENTRANTS_FILE,
-    EVENT_SETS_FILE,
+    RANKING_YEAR,
 )
+from config.players import get_player
+from config.identity import resolve_player_identity
+from config.paths import get_player_paths
+
 
 # ============================================================
 # CONFIGURATION
 # ============================================================
-
-TOKEN = STARTGG_TOKEN
-API_URL = STARTGG_API_URL
 
 PER_PAGE = 50
 
@@ -24,24 +25,8 @@ RETRY_DELAY = 3
 PAGE_DELAY = 0.2
 EVENT_DELAY = 0.3
 
-OUTPUT_FILE = EVENT_SETS_FILE
-ERROR_FILE = OUTPUT_FILE.parent / "event_sets_errors_2026.json"
+REQUEST_TIMEOUT = 45
 
-if not TOKEN:
-    raise SystemExit(
-        "Token STARTGG_TOKEN introuvable dans le fichier .env"
-    )
-
-# ============================================================
-# SESSION API
-# ============================================================
-
-session = requests.Session()
-
-session.headers.update({
-    "Authorization": f"Bearer {TOKEN}",
-    "Content-Type": "application/json",
-})
 
 # ============================================================
 # REQUÊTE GRAPHQL
@@ -100,10 +85,30 @@ query GetEventSets(
 
 
 # ============================================================
+# SAUVEGARDE
+# ============================================================
+
+def save_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    temporary_path = path.with_suffix(path.suffix + ".tmp")
+
+    with temporary_path.open("w", encoding="utf-8") as file:
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    temporary_path.replace(path)
+
+
+# ============================================================
 # REQUÊTE API
 # ============================================================
 
-def api_request(event_id, entrant_id, page):
+def api_request(session, event_id, entrant_id, page):
     """
     Récupère une page de sets d'un événement.
     Gère les erreurs réseau et les limitations HTTP 429.
@@ -123,9 +128,9 @@ def api_request(event_id, entrant_id, page):
 
         try:
             response = session.post(
-                API_URL,
+                STARTGG_API_URL,
                 json=payload,
-                timeout=45,
+                timeout=REQUEST_TIMEOUT,
             )
 
             if response.status_code == 429:
@@ -148,7 +153,10 @@ def api_request(event_id, entrant_id, page):
 
             if result.get("errors"):
                 messages = [
-                    error.get("message", "Erreur GraphQL inconnue")
+                    error.get(
+                        "message",
+                        "Erreur GraphQL inconnue",
+                    )
                     for error in result["errors"]
                 ]
 
@@ -188,7 +196,13 @@ def api_request(event_id, entrant_id, page):
 # RÉCUPÉRATION D'UNE PAGE
 # ============================================================
 
-def fetch_page(event_id, entrant_id, page, expected_total):
+def fetch_page(
+    session,
+    event_id,
+    entrant_id,
+    page,
+    expected_total,
+):
     """
     Récupère une page et réessaie si elle est vide
     alors que des sets sont attendus.
@@ -197,6 +211,7 @@ def fetch_page(event_id, entrant_id, page, expected_total):
     for attempt in range(1, MAX_ATTEMPTS + 1):
 
         event = api_request(
+            session,
             event_id,
             entrant_id,
             page,
@@ -226,12 +241,13 @@ def fetch_page(event_id, entrant_id, page, expected_total):
 # COLLECTE D'UN ÉVÉNEMENT
 # ============================================================
 
-def fetch_event(event_info):
+def fetch_event(session, event_info):
 
     event_id = event_info["eventId"]
     entrant_id = event_info["entrantId"]
 
     first_page = api_request(
+        session,
         event_id,
         entrant_id,
         1,
@@ -264,6 +280,7 @@ def fetch_event(event_info):
 
     if total_sets > 0 and not first_nodes:
         first_page = fetch_page(
+            session,
             event_id,
             entrant_id,
             1,
@@ -274,7 +291,14 @@ def fetch_event(event_info):
         first_nodes = connection.get("nodes") or []
 
     for set_data in first_nodes:
-        all_sets[str(set_data["id"])] = set_data
+        set_id = str(set_data["id"])
+
+        if set_id in all_sets:
+            raise RuntimeError(
+                f"Set dupliqué : {set_id}"
+            )
+
+        all_sets[set_id] = set_data
 
     # --------------------------------------------------------
     # PAGES SUIVANTES
@@ -283,6 +307,7 @@ def fetch_event(event_info):
     for page in range(2, total_pages + 1):
 
         data = fetch_page(
+            session,
             event_id,
             entrant_id,
             page,
@@ -298,7 +323,14 @@ def fetch_event(event_info):
         )
 
         for set_data in nodes:
-            all_sets[str(set_data["id"])] = set_data
+            set_id = str(set_data["id"])
+
+            if set_id in all_sets:
+                raise RuntimeError(
+                    f"Set dupliqué entre les pages : {set_id}"
+                )
+
+            all_sets[set_id] = set_data
 
         if page < total_pages:
             time.sleep(PAGE_DELAY)
@@ -332,90 +364,114 @@ def fetch_event(event_info):
 
 
 # ============================================================
-# EXPORT JSON
-# ============================================================
-
-def save_json(path, data):
-
-    path.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    with path.open("w", encoding="utf-8") as file:
-        json.dump(
-            data,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-
-# ============================================================
 # COLLECTE GLOBALE
 # ============================================================
 
-def main():
+def collect_event_sets(player, year=None):
 
-    if not EVENT_ENTRANTS_FILE.exists():
-        raise FileNotFoundError(
-            f"Fichier introuvable : {EVENT_ENTRANTS_FILE}"
+    if year is None:
+        year = RANKING_YEAR
+
+    if not STARTGG_TOKEN:
+        raise RuntimeError(
+            "STARTGG_TOKEN absent de la configuration."
         )
 
-    with EVENT_ENTRANTS_FILE.open(
+    # --------------------------------------------------------
+    # IDENTITÉ
+    # --------------------------------------------------------
+
+    identity = resolve_player_identity(player)
+    user_id = identity["startgg_user_id"]
+
+    # --------------------------------------------------------
+    # CHEMINS
+    # --------------------------------------------------------
+
+    paths = get_player_paths(player.tag, year)
+    paths.create_directories()
+
+    if not paths.event_entrants.exists():
+        raise FileNotFoundError(
+            "Archive des inscriptions introuvable : "
+            f"{paths.event_entrants}"
+        )
+
+    output_file = paths.event_sets
+    error_file = (
+        paths.raw / f"event_sets_errors_{year}.json"
+    )
+
+    with paths.event_entrants.open(
         "r",
         encoding="utf-8",
     ) as file:
         events = json.load(file)
 
+    if not isinstance(events, list) or not events:
+        raise RuntimeError(
+            "Archive des inscriptions vide ou invalide."
+        )
+
+    # --------------------------------------------------------
+    # SESSION
+    # --------------------------------------------------------
+
     results = []
     errors = []
 
-    print("=" * 50)
-    print("       SMASH RANKING - EVENT SETS COLLECTOR")
-    print("=" * 50)
+    print("=" * 60)
+    print("SMASH RANKING - EVENT SETS COLLECTOR")
+    print("=" * 60)
 
-    print(f"\n{len(events)} événements à traiter.\n")
+    print(f"Joueur : {player.tag}")
+    print(f"Start.gg User ID : {user_id}")
+    print(f"Année : {year}")
+    print(f"Événements à traiter : {len(events)}")
 
-    for index, event in enumerate(events, start=1):
+    with requests.Session() as session:
 
-        print(
-            f"[{index}/{len(events)}] "
-            f"{event['tournament']} — {event['event']}"
-        )
+        session.headers.update({
+            "Authorization": f"Bearer {STARTGG_TOKEN}",
+            "Content-Type": "application/json",
+        })
 
-        try:
-            result = fetch_event(event)
-
-            retrieved = len(result["sets"])
-            expected = result["totalSets"]
+        for index, event in enumerate(events, start=1):
 
             print(
-                f"  Matchs récupérés : "
-                f"{retrieved}/{expected}"
+                f"\n[{index}/{len(events)}] "
+                f"{event['tournament']} — {event['event']}"
             )
 
-            results.append(result)
+            try:
+                result = fetch_event(session, event)
 
-        except Exception as error:
+                retrieved = len(result["sets"])
+                expected = result["totalSets"]
 
-            print(f"  ERREUR : {error}")
+                print(
+                    f"  Matchs récupérés : "
+                    f"{retrieved}/{expected}"
+                )
 
-            errors.append({
-                "eventId": event["eventId"],
-                "tournament": event["tournament"],
-                "event": event["event"],
-                "error": str(error),
-            })
+                results.append(result)
 
-        time.sleep(EVENT_DELAY)
+            except Exception as error:
 
-    # --------------------------------------------------------
-    # EXPORTS
-    # --------------------------------------------------------
+                print(f"  ERREUR : {error}")
 
-    save_json(OUTPUT_FILE, results)
-    save_json(ERROR_FILE, errors)
+                errors.append({
+                    "eventId": event.get("eventId"),
+                    "tournament": event.get("tournament"),
+                    "event": event.get("event"),
+                    "error": str(error),
+                })
+
+            # Sauvegarde progressive après chaque événement.
+            save_json(output_file, results)
+            save_json(error_file, errors)
+
+            time.sleep(EVENT_DELAY)
 
     # --------------------------------------------------------
     # BILAN
@@ -426,21 +482,20 @@ def main():
         for event in results
     )
 
-    print("\n" + "=" * 50)
-    print("                  BILAN")
-    print("=" * 50)
+    print("\n" + "=" * 60)
+    print("BILAN")
+    print("=" * 60)
 
     print(f"Événements à traiter : {len(events)}")
     print(f"Événements récupérés : {len(results)}")
     print(f"Événements en erreur : {len(errors)}")
     print(f"Total des matchs : {total_matches}")
 
-    print(f"\nFichier généré : {OUTPUT_FILE}")
-    print(f"Fichier des erreurs : {ERROR_FILE}")
+    print(f"\nFichier généré : {output_file}")
+    print(f"Fichier des erreurs : {error_file}")
 
     if errors:
-
-        print("\nÉvénements à reprendre :")
+        print("\nÉVÉNEMENTS À REPRENDRE :")
 
         for error in errors:
             print(
@@ -449,8 +504,8 @@ def main():
             )
 
         print(
-            "\nATTENTION : la collecte globale "
-            "n'est pas entièrement validée."
+            "\nATTENTION : la collecte n'est pas "
+            "entièrement validée."
         )
 
     else:
@@ -458,6 +513,21 @@ def main():
             "\nSUCCÈS : tous les événements "
             "ont été récupérés intégralement."
         )
+
+    return results
+
+
+# ============================================================
+# POINT D'ENTRÉE
+# ============================================================
+
+def main():
+    player = get_player("SUNSET")
+
+    return collect_event_sets(
+        player=player,
+        year=RANKING_YEAR,
+    )
 
 
 if __name__ == "__main__":

@@ -275,6 +275,71 @@ def compare_reference(candidate, reference):
     return True
 
 
+def promote_candidate_to_archive(candidate_file, archive_file):
+    """Promote un candidat vers l'archive individuelle sans écrasement."""
+    candidate_file = Path(candidate_file)
+    archive_file = Path(archive_file)
+
+    if not candidate_file.exists():
+        raise RuntimeError(f"Fichier candidat introuvable : {candidate_file}")
+
+    with candidate_file.open("r", encoding="utf-8") as file:
+        candidate = json.load(file)
+
+    if not isinstance(candidate, list) or not candidate:
+        raise RuntimeError("Le candidat est vide ou invalide.")
+
+    index_by_event_id(candidate, "le fichier candidat")
+
+    # Une archive existante n'est jamais remplacée par des données différentes.
+    if archive_file.exists():
+        with archive_file.open("r", encoding="utf-8") as file:
+            existing_archive = json.load(file)
+
+        if not isinstance(existing_archive, list) or not existing_archive:
+            raise RuntimeError(
+                "L'archive individuelle existante est invalide. "
+                "Aucun remplacement effectué."
+            )
+
+        if existing_archive != candidate:
+            raise RuntimeError(
+                "L'archive individuelle existe déjà et diffère du candidat. "
+                "Aucun remplacement effectué."
+            )
+
+        print("\nL'archive individuelle existe déjà et est identique.")
+        print("Aucune réécriture nécessaire.")
+        return archive_file
+
+    save_json(archive_file, candidate)
+    print("\nPROMOTION VALIDÉE")
+    print("Archive individuelle créée :", archive_file)
+    return archive_file
+
+
+def promote_player_candidate(player, year=None, confirm=False):
+    """Promote manuellement un candidat après validation explicite."""
+    if not isinstance(player, Player):
+        raise TypeError("Un objet Player est attendu.")
+
+    if not confirm:
+        raise RuntimeError(
+            "Promotion non effectuée. Utilisez confirm=True après vérification."
+        )
+
+    if year is None:
+        year = RANKING_YEAR
+
+    paths = get_player_paths(player.tag, year)
+    paths.create_directories()
+
+    return promote_candidate_to_archive(
+        paths.event_entrants_candidate,
+        paths.event_entrants,
+    )
+
+
 def collect_event_entrants(player, year=None, reference_file=None):
     """
     Collecte les événements d'un joueur pour une année donnée.
@@ -472,12 +537,20 @@ def collect_event_entrants(player, year=None, reference_file=None):
 
     if reference_file is not None:
         reference = load_existing_reference(reference_file)
+
+        # La promotion est autorisée uniquement après comparaison stricte.
         compare_reference(results, reference)
+
+        promote_candidate_to_archive(
+            candidate_file,
+            paths.event_entrants,
+        )
     else:
         print(
             "\nAucune archive de référence fournie. "
             "Le candidat est conservé pour vérification."
         )
+        print("Aucune archive individuelle n'a été créée.")
 
     return results
 
