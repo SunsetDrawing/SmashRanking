@@ -2,16 +2,19 @@
 import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
 from config.settings import (
     STARTGG_TOKEN,
     STARTGG_API_URL,
-    STARTGG_USER_ID,
     RANKING_YEAR,
     EVENT_ENTRANTS_FILE,
 )
+from config.players import Player, get_player
+from config.identity import resolve_player_identity
+from config.paths import get_player_paths
 
 
 # Identifiant start.gg de Super Smash Bros. Ultimate.
@@ -19,11 +22,6 @@ VIDEOGAME_ID = 1386
 
 PER_PAGE = 50
 MAX_RETRIES = 3
-
-# Fichier candidat : l'archive officielle reste protégée.
-CANDIDATE_FILE = EVENT_ENTRANTS_FILE.with_name(
-    f"event_entrants_{RANKING_YEAR}.candidate.json"
-)
 
 
 QUERY = """
@@ -77,6 +75,7 @@ query GetUserEvents($userId: ID!, $page: Int!, $perPage: Int!) {
 
 
 def save_json(path, data):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     temporary_path = path.with_suffix(path.suffix + ".tmp")
@@ -97,11 +96,11 @@ def get_year(timestamp):
     ).year
 
 
-def request_page(session, page):
+def request_page(session, page, user_id):
     payload = {
         "query": QUERY,
         "variables": {
-            "userId": str(STARTGG_USER_ID),
+            "userId": str(user_id),
             "page": page,
             "perPage": PER_PAGE,
         },
@@ -160,15 +159,17 @@ def request_page(session, page):
     )
 
 
-def load_existing_reference():
-    if not EVENT_ENTRANTS_FILE.exists():
+def load_existing_reference(reference_file):
+    reference_file = Path(reference_file)
+
+    if not reference_file.exists():
         raise RuntimeError(
             "Archive officielle introuvable : "
-            f"{EVENT_ENTRANTS_FILE}\n"
-            "Le pipeline est interrompu par sécurité."
+            f"{reference_file}\n"
+            "La comparaison est interrompue par sécurité."
         )
 
-    with EVENT_ENTRANTS_FILE.open("r", encoding="utf-8") as file:
+    with reference_file.open("r", encoding="utf-8") as file:
         reference = json.load(file)
 
     if not isinstance(reference, list) or not reference:
@@ -264,25 +265,52 @@ def compare_reference(candidate, reference):
     if not identical:
         raise RuntimeError(
             "\nLes données candidates diffèrent de l'archive officielle. "
-            "Le pipeline est interrompu. "
+            "Le traitement est interrompu. "
             "Aucune modification automatique n'a été effectuée."
         )
 
     print("\nVALIDATION : les deux archives sont strictement identiques.")
-    print("L'archive officielle peut être utilisée sans modification.")
+    print("L'archive officielle reste inchangée.")
 
     return True
 
 
-def main():
+def collect_event_entrants(player, year=None, reference_file=None):
+    """
+    Collecte les événements d'un joueur pour une année donnée.
+
+    reference_file est facultatif :
+    lorsqu'il est fourni, le candidat est comparé strictement
+    à cette archive. L'archive de référence n'est jamais modifiée.
+    """
+
+    if not isinstance(player, Player):
+        raise TypeError("Un objet Player est attendu.")
+
     if not STARTGG_TOKEN:
         raise RuntimeError(
             "STARTGG_TOKEN absent de la configuration."
         )
 
+    if year is None:
+        year = RANKING_YEAR
+
+    # Résolution et validation de l'identité.
+    identity = resolve_player_identity(player)
+    user_id = identity["startgg_user_id"]
+
+    # Construction des chemins propres au joueur.
+    paths = get_player_paths(player.tag, year)
+    paths.create_directories()
+
+    candidate_file = paths.event_entrants_candidate
+
     print("=" * 60)
-    print("COLLECTE DES INSCRIPTIONS DE SUNSET")
+    print(f"COLLECTE DES INSCRIPTIONS DE {player.tag}")
     print("=" * 60)
+    print("Start.gg User ID :", user_id)
+    print("Année :", year)
+    print("Fichier candidat :", candidate_file)
 
     session = requests.Session()
     session.headers.update({
@@ -291,7 +319,7 @@ def main():
     })
 
     try:
-        first_user = request_page(session, 1)
+        first_user = request_page(session, 1, user_id)
 
         first_connection = first_user["events"]
         first_info = first_connection["pageInfo"]
@@ -312,7 +340,7 @@ def main():
             user = (
                 first_user
                 if page == 1
-                else request_page(session, page)
+                else request_page(session, page, user_id)
             )
 
             connection = user["events"]
@@ -375,7 +403,7 @@ def main():
             or event.get("startAt")
         )
 
-        if get_year(timestamp) != RANKING_YEAR:
+        if get_year(timestamp) != year:
             continue
 
         entrant = event.get("userEntrant")
@@ -430,22 +458,45 @@ def main():
         reverse=True,
     )
 
-    # Le candidat est sauvegardé avant comparaison.
-    # Il reste disponible même si la validation échoue.
-    save_json(CANDIDATE_FILE, results)
+    # Le candidat est sauvegardé avant toute comparaison.
+    save_json(candidate_file, results)
 
     print("\n" + "=" * 60)
     print("COLLECTE TERMINÉE")
     print("=" * 60)
+    print("Joueur :", player.tag)
     print("Événements examinés :", len(all_events))
-    print(f"Événements de {RANKING_YEAR} :", len(results))
+    print(f"Événements de {year} :", len(results))
     print("Inscriptions manquantes :", len(missing_entrants))
-    print("Fichier candidat :", CANDIDATE_FILE)
+    print("Fichier candidat :", candidate_file)
 
-    reference = load_existing_reference()
-    compare_reference(results, reference)
+    if reference_file is not None:
+        reference = load_existing_reference(reference_file)
+        compare_reference(results, reference)
+    else:
+        print(
+            "\nAucune archive de référence fournie. "
+            "Le candidat est conservé pour vérification."
+        )
 
-    print("\nCollecteur validé : le pipeline peut continuer.")
+    return results
+
+
+def main():
+    """
+    Compatibilité temporaire avec l'ancien pipeline.
+
+    Le pipeline historique continue de collecter SUNSET
+    et de comparer les données à l'ancienne archive officielle.
+    """
+
+    player = get_player("SUNSET")
+
+    return collect_event_entrants(
+        player=player,
+        year=RANKING_YEAR,
+        reference_file=EVENT_ENTRANTS_FILE,
+    )
 
 
 if __name__ == "__main__":
