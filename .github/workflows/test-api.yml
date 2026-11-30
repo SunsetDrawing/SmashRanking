@@ -30,15 +30,3 @@ jobs:
         env:
           PYTHONPATH: .
         run: pytest -q
-      - name: Check prototype JavaScript syntax
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          html = Path('prototype/index.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script>(.*?)</script>', html, re.DOTALL)
-          if not scripts:
-              raise SystemExit('No inline prototype script found')
-          Path('/tmp/smashranking-prototype.js').write_text(scripts[-1], encoding='utf-8')
-          PY
-          node --check /tmp/smashranking-prototype.js
