@@ -107,8 +107,8 @@ def test_upsert_player_identity_and_appearance_is_idempotent(tmp_path):
             "id": 2001, "gamerTag": "OldTag", "prefix": "ABC",
             "player": {
                 "id": 3001, "gamerTag": "CurrentTag", "prefix": "XYZ",
-                "user": {"id": 4001, "slug": "user/example"},
             },
+            "user": {"id": 4001, "slug": "user/example"},
         },
     }
 
