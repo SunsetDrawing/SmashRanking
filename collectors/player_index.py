@@ -178,15 +178,19 @@ class StartGGClient:
                 raise StartGGError("Tournament connection is missing.")
             nodes = connection.get("nodes") or []
             page_info = connection.get("pageInfo") or {}
+            total_pages = page_info.get("totalPages")
+            if total_pages is None:
+                raise StartGGError("Tournament pagination metadata is missing.")
             if not nodes:
+                if page < int(total_pages):
+                    raise StartGGError(f"Tournament page {page} is unexpectedly empty.")
                 break
             for tournament in nodes:
                 yield tournament
                 yielded += 1
                 if max_tournaments is not None and yielded >= max_tournaments:
                     return
-            total_pages = page_info.get("totalPages")
-            if not total_pages or page >= int(total_pages):
+            if page >= int(total_pages):
                 break
             page += 1
 
@@ -212,11 +216,15 @@ class StartGGClient:
             connection = event.get("entrants") or {}
             nodes = connection.get("nodes") or []
             page_info = connection.get("pageInfo") or {}
+            total_pages = page_info.get("totalPages")
+            if total_pages is None:
+                raise StartGGError(f"Event {event_id} pagination metadata is missing.")
+            if not nodes and page < int(total_pages):
+                raise StartGGError(f"Event {event_id} page {page} is unexpectedly empty.")
             for entrant in nodes:
                 for participant in entrant.get("participants") or []:
                     yield event_meta, {"entrant": entrant, "participant": participant}, page
-            total_pages = page_info.get("totalPages")
-            if not total_pages or page >= int(total_pages):
+            if page >= int(total_pages):
                 break
             page += 1
 
