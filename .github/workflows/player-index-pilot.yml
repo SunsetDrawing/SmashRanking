@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       max_tournaments:
-        description: "Nombre maximum de tournois à indexer (5 pour le premier essai)"
+        description: "Nombre maximum de tournois à indexer (50 pour le pilote élargi)"
         required: true
-        default: 5
+        default: 50
         type: number
 
 permissions:
@@ -32,6 +32,14 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      - name: Restore the persistent SQLite index
+        uses: actions/cache@v4
+        with:
+          path: data/index/smashranking_players.sqlite3
+          key: smashranking-player-index-v1-${{ github.run_id }}
+          restore-keys: |
+            smashranking-player-index-v1-
 
       - name: Collect a bounded player-index sample
         env:
