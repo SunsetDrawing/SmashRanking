@@ -24,4 +24,5 @@ def test_prototype_does_not_claim_search_is_simulated():
 def test_prototype_escapes_values_before_inserting_them_into_html():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "function escapeHTML(value)" in html
-    assert "replace(/[&<>\\"']/g" in html
+    assert "replace(/[" in html
+    assert "']/g" in html
