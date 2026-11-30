@@ -400,12 +400,12 @@ def collect_index(
             ):
                 pages_for_event.add(page_number)
                 participants_seen += 1
-            entrant_pages += len(pages_for_event)
                 linked, is_unresolved = upsert_participant(db, str(event_id), record)
                 if linked and not is_unresolved:
                     linked_players_seen += 1
                 if is_unresolved:
                     unresolved += 1
+            entrant_pages += len(pages_for_event)
             db.commit()
 
     return CollectionStats(
