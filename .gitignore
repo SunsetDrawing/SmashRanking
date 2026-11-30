@@ -16,6 +16,7 @@ env/
 # Données collectées
 data/raw/
 data/processed/
+data/index/
 data/players/
 
 # Exports générés
