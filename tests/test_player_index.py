@@ -197,8 +197,8 @@ def test_collection_reports_new_players_existing_appearances_and_coverage(tmp_pa
     assert first.distinct_players_total == 1
     assert first.new_players_this_run == 1
     assert first.previously_known_appearances == 0
-    assert first.coverage_start == "2026-11-30"
-    assert first.coverage_end == "2026-11-30"
+    assert first.coverage_start == "2026-10-31"
+    assert first.coverage_end == "2026-10-31"
 
     second = collect_index(FakeIndexClient([3001, 3002]), db)
     assert second.distinct_players_total == 2
