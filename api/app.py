@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 
 from config.identity import resolve_startgg_identity
-from config.players import get_enabled_players, get_player
+from config.players import get_enabled_players, get_player, get_player_from_profile_url
 
 
 app = FastAPI(
@@ -67,6 +67,7 @@ def player_detail(tag: str):
 def resolve_identity(payload: ResolveIdentityRequest):
     """Resolve a public start.gg profile URL using the server-side API token."""
     try:
+        get_player_from_profile_url(str(payload.profile_url))
         identity = resolve_startgg_identity(str(payload.profile_url))
     except RuntimeError as error:
         # Keep server configuration and upstream details out of public responses.
