@@ -1,198 +1,87 @@
-SMASHRANKING
+# SmashRanking
 
-==============
+SmashRanking est un projet communautaire d'analyse compétitive de **Super Smash Bros. Ultimate**. Il vise à collecter, analyser et comparer les résultats de joueurs, puis à produire des Power Rankings reproductibles.
 
+Le projet est en développement actif. Les fonctionnalités et interfaces peuvent évoluer.
 
+## Objectifs
 
-Projet d'analyse compétitive de Super Smash Bros. Ultimate.
+- Analyse individuelle des performances d'un joueur.
+- Comparaison de plusieurs joueurs.
+- Génération automatisée de Power Rankings.
+- Collecte et consolidation de résultats issus de start.gg et Supermajor.
 
+## Architecture
 
+- `collectors/` — collecte des participants, résultats et sets.
+- `config/` — profils joueurs, identités et configuration.
+- `ranking/` — calcul et validation des classements.
+- `api/` — API FastAPI pour les profils et la résolution d'identités.
+- `prototype/` — prototype web statique.
+- `tests/` — tests automatisés.
 
-DESCRIPTION
+Les données brutes, les données traitées, les exports générés et les journaux locaux ne doivent pas être ajoutés au dépôt.
 
-\-----------
+## Prérequis
 
+- Python 3.12 recommandé.
+- Git.
+- Des identifiants API personnels pour les fonctionnalités qui interrogent les services externes.
 
+## Installation locale
 
-SmashRanking est un outil destiné à collecter, analyser et comparer les résultats des joueurs de Super Smash Bros. Ultimate.
-
-
-
-Son objectif est de proposer deux fonctionnalités principales :
-
-
-
-\- Analyse individuelle des performances d'un joueur.
-
-\- Génération automatisée de Power Rankings à partir des résultats de plusieurs joueurs.
-
-
-
-Le projet est actuellement en développement.
-
-
-
-SOURCES DE DONNÉES
-
-\------------------
-
-
-
-\- start.gg : récupération des résultats, participants et sets de tournois.
-
-\- Supermajor : récupération de données complémentaires sur les tournois.
-
-
-
-Le travail actuel porte principalement sur la saison compétitive 2026.
-
-
-
-STRUCTURE DU PROJET
-
-\-------------------
-
-
-
-collectors/ : récupération des données des tournois.
-
-config/     : configuration du projet.
-
-ranking/    : calcul et validation des classements.
-
-data/       : stockage des données collectées.
-
-exports/    : fichiers de résultats générés.
-
-logs/       : journaux d'exécution.
-
-
-
-main.py     : point d'entrée du programme.
-
-
-
-INSTALLATION
-
-\------------
-
-
-
-Prérequis :
-
-\- Python
-
-\- Git
-
-
-
-1\. Récupérer le projet :
-
-
-
+```bash
 git clone https://github.com/SunsetDrawing/SmashRanking.git
-
-
-
-2\. Accéder au dossier :
-
-
-
 cd SmashRanking
+python -m venv .venv
+```
 
+Active l'environnement virtuel, puis installe les dépendances :
 
+```bash
+pip install -r requirements-dev.txt
+```
 
-3\. Installer les dépendances :
+Crée un fichier `.env` à partir de `.env.example` et renseigne uniquement les clés auxquelles tu as légitimement accès.
 
+**Ne partage jamais ton fichier `.env`, tes tokens ou tes clés API.** Le fichier `.env` est ignoré par Git. Ne place jamais de secret dans le prototype web, dans un commit, une issue ou une pull request.
 
+## Lancer l'API
 
-pip install -r requirements.txt
+Depuis la racine du dépôt :
 
+```bash
+uvicorn api.app:app --reload
+```
 
+L'API locale sera disponible sur `http://127.0.0.1:8000` et sa documentation interactive sur `http://127.0.0.1:8000/docs`.
 
-4\. Créer un fichier .env à partir de .env.example.
+La route de recherche `GET /api/players` interroge actuellement le roster configuré dans `config/players.json` ; elle ne réalise pas une recherche générale sur start.gg. La résolution d'identité utilise le token start.gg côté serveur.
 
+## Tests
 
+```bash
+PYTHONPATH=. pytest -q
+```
 
-5\. Renseigner les identifiants API nécessaires.
+## Configuration
 
+Les variables d'environnement utilisées par les collecteurs comprennent :
 
+- `STARTGG_TOKEN`
+- `SUPERMAJOR_API_KEY`
+- `SUPERMAJOR_AUTHORIZATION`
+- `SUPERMAJOR_ORIGIN`
+- `SUPERMAJOR_REFERER`
 
-CONFIGURATION
+Certaines fonctionnalités nécessitent des accès API valides. Les clés ne sont jamais fournies par le dépôt.
 
-\-------------
+## Contribuer
 
+Les contributions sont les bienvenues ! Consulte [CONTRIBUTING.md](CONTRIBUTING.md) avant de proposer une modification. Les échanges doivent respecter notre [Code of Conduct](CODE_OF_CONDUCT.md).
 
+Les modifications du moteur de scoring doivent être accompagnées d'une proposition documentée et de tests démontrant leur impact. La reproductibilité des résultats est une priorité.
 
-Variables d'environnement :
+## Licence
 
-
-
-STARTGG\_TOKEN
-
-SUPERMAJOR\_API\_KEY
-
-SUPERMAJOR\_AUTHORIZATION
-
-SUPERMAJOR\_ORIGIN
-
-SUPERMAJOR\_REFERER
-
-
-
-Ne jamais partager ou publier le fichier .env.
-
-
-
-TECHNOLOGIES
-
-\------------
-
-
-
-\- Python
-
-\- Requests
-
-\- Python-dotenv
-
-\- Git
-
-\- GitHub
-
-
-
-FEUILLE DE ROUTE
-
-\----------------
-
-
-
-\[Terminé] Première intégration de start.gg.
-
-\[Terminé] Collecte des données Supermajor.
-
-\[Terminé] Première génération de classements.
-
-\[En cours] Consolidation du moteur de scoring.
-
-\[À venir] Analyse individuelle automatisée.
-
-\[À venir] Comparaison multi-joueurs.
-
-\[À venir] Génération des Power Rankings.
-
-\[À venir] Tests automatisés.
-
-
-
-LICENCE
-
-\-------
-
-
-
-Projet en développement.
-
-Licence à définir.
-
+SmashRanking est distribué sous licence [MIT](LICENSE).
