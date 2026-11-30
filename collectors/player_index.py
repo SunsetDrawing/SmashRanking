@@ -66,7 +66,10 @@ query IndexEventEntrants($eventId: ID!, $page: Int!, $perPage: Int!) {
             id
             gamerTag
             prefix
-            user { id slug }
+          }
+          user {
+            id
+            slug
           }
         }
       }
@@ -342,7 +345,7 @@ def upsert_participant(
               str(participant_id), tag, prefix, now))
         return True, True
 
-    user = player.get("user") or {}
+    user = participant.get("user") or {}
     player_id = str(player_id)
     user_id = user.get("id")
     user_slug = user.get("slug")
