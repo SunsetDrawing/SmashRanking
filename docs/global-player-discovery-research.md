@@ -38,6 +38,66 @@ Sources officielles :
 
 Conséquence : Supermajor démontre qu'un index global de joueurs est possible et qu'il dispose d'une expérience de recherche indépendante des entrants d'un tournoi. Cela ne prouve pas qu'une API tierce est disponible, ni que ses endpoints internes peuvent être réutilisés. Il faut demander un accès ou une autorisation explicite avant toute intégration.
 
+## Enseignements de projets open source comparables
+
+Ces dépôts ne fournissent pas une API universelle prête à brancher. Ils montrent néanmoins plusieurs approches concrètes et réutilisables.
+
+### smashDA — ingestion large, base normalisée, API de lecture
+
+Dépôt : [Ozdotdotdot/smashDA](https://github.com/Ozdotdotdot/smashDA) ; site associé : [smash.watch](https://smash.watch).
+
+Le README décrit un pipeline complet :
+- ingestion de données de tournois via l'API GraphQL Start.gg, paramétrée par jeu, région et période ;
+- nettoyage et normalisation des données de joueurs et de sets ;
+- agrégation et calcul de métriques hors du chemin de lecture ;
+- stockage centralisé dans SQLite ;
+- API REST qui sert des résultats pré-calculés au frontend.
+
+L'auteur indique que certains traitements nationaux ont dépassé 7,5 heures. Le projet est donc une preuve utile qu'une collecte large est faisable, mais aussi qu'elle doit être asynchrone, incrémentale et planifiée plutôt que déclenchée à chaque recherche utilisateur.
+
+Limite : le projet vise des analyses régionales/nationales et ne documente pas un moteur public de recherche mondiale de tags arbitraires. Sa classification géographique repose notamment sur la participation aux tournois, ce qui ne doit pas être repris comme identité certaine dans SmashRanking.
+
+### ThePlayerDatabase — catalogue SQLite réutilisable
+
+Dépôt : [smashdata/ThePlayerDatabase](https://github.com/smashdata/ThePlayerDatabase).
+
+Le dépôt publie des bases SQLite téléchargeables par jeu, dont Ultimate. Le README indique que la dernière version Ultimate listée date du 24 juin 2024.
+
+Apport : cela confirme l'intérêt d'un catalogue de joueurs indépendant des fichiers de configuration d'une application, distribuable et interrogeable localement.
+
+Limite : la base est trop ancienne pour être utilisée telle quelle comme source actuelle en 2026. Elle peut servir de référence historique ou de jeu de test, pas de registre vivant.
+
+### Start.gg Tournament Tracker — listes de suivi explicites
+
+Dépôt : [erik-larson01/startgg_tracker](https://github.com/erik-larson01/startgg_tracker).
+
+Cet outil CLI permet d'ajouter des joueurs et des tournois à suivre, de récupérer les sets et classements, puis d'exporter des tableaux vers Google Sheets.
+
+Apport : l'approche « roster suivi + événements suivis + collecte automatisée » est simple et utile pour un premier pipeline contrôlable.
+
+Limite : les joueurs et tournois sont explicitement ajoutés à la configuration. Ce n'est pas une découverte mondiale automatique par tag.
+
+### ranking-service — identité séparée du tag
+
+Dépôt : [shuzaku/ranking-service](https://github.com/shuzaku/ranking-service).
+
+Ce service consomme des collections d'entrants, de sets et de standings déjà alimentées par un autre service. Il ne fait pas lui-même la découverte Start.gg. Son README insiste sur le fait que les sets ne sont pris en compte que lorsque les deux entrants disposent d'un `PlayerId` résolu, et comptabilise séparément les sets non liés.
+
+Apport : cette séparation entre ingestion, résolution d'identité et calcul du classement est particulièrement pertinente. Les tags ne doivent jamais servir seuls de clé primaire, et les résultats impliquant une identité non résolue doivent rester visibles comme tels.
+
+Limite : ce dépôt illustre surtout la résolution et l'exploitation d'identités dans une base existante, pas la recherche globale initiale.
+
+### Synthèse comparative
+
+| Approche | Ce qu'elle nous apprend | Limite pour SmashRanking |
+|---|---|---|
+| smashDA | Collecte Start.gg à grande échelle, normalisation, SQLite, API | Coût de collecte élevé ; pas de recherche mondiale prête à l'emploi |
+| ThePlayerDatabase | Catalogue indépendant de joueurs | Données Ultimate anciennes |
+| Start.gg Tournament Tracker | Suivi automatisé d'un roster et de tournois | Roster défini manuellement |
+| ranking-service | Identité résolue avant scoring ; suivi des non-liés | Dépend d'une base déjà alimentée |
+
+Conclusion : le meilleur modèle pour SmashRanking est un index propre alimenté par un pipeline Start.gg, avec une base persistante et une résolution d'identité indépendante du scoring. Une base historique tierce peut aider à amorcer les tests, mais ne doit pas être considérée comme vérité actuelle.
+
 ## Architecture cible proposée
 
 1. **Découverte** : rechercher un joueur à partir d'un tag, d'un profil Start.gg, ou d'un identifiant connu.
@@ -72,4 +132,4 @@ Permettre dès le départ l'ajout d'un joueur à partir d'une URL de profil Star
 
 Ne pas présenter une recherche issue de l'index local comme une recherche globale. Ne pas scraper ou appeler des endpoints privés Supermajor en production sans avoir établi leur disponibilité, leur stabilité et l'autorisation de les utiliser.
 
-La prochaine étape est de demander à Supermajor quelles possibilités d'intégration officielle existent, puis de comparer leur réponse avec le coût/les limites d'un index propre alimenté par Start.gg. Le backend et le frontend de recherche globale ne doivent être implémentés qu'après ce choix, afin d'éviter de bâtir une interface autour d'une source de découverte insuffisante.
+La prochaine étape est de demander à Supermajor quelles possibilités d'intégration officielle existent, puis de comparer leur réponse avec le coût/les limites d'un index propre alimenté par Start.gg. En parallèle, préparer un prototype d'indexation incrémentale inspiré de smashDA, sans changer le moteur de scoring. Le backend et le frontend de recherche globale ne doivent être implémentés qu'après ce choix, afin d'éviter de bâtir une interface autour d'une source de découverte insuffisante.
