@@ -60,19 +60,21 @@ La route de recherche `GET /api/players` interroge actuellement le roster config
 
 ## Index global de joueurs (prototype technique)
 
-Un collecteur expérimental permet de construire une base SQLite locale à partir des tournois Ultimate répertoriés sur Start.gg. Il parcourt les tournois, leurs événements Ultimate et les participants paginés, puis conserve séparément les identités Start.gg fiables et les participants sans `Player.id`.
+Un collecteur expérimental construit une base SQLite à partir des tournois Ultimate répertoriés sur Start.gg. Il parcourt les tournois, leurs événements Ultimate et les participants paginés, puis conserve séparément les identités Start.gg fiables et les participants sans `Player.id`.
 
-Le collecteur est indépendant du moteur de scoring et n'effectue aucune modification des classements. La base générée est locale et ignorée par Git.
+Le collecteur est indépendant du moteur de scoring et ne modifie aucun classement. La base locale est ignorée par Git.
 
 Après avoir configuré `STARTGG_TOKEN` dans le fichier `.env`, lancer depuis la racine :
 
 ```bash
-python -m collectors.player_index --max-tournaments 5
+python -m collectors.player_index --max-tournaments 50
 ```
 
-Cette commande de démonstration limite la collecte aux cinq premiers tournois retournés. Pour poursuivre une collecte plus large, omettre `--max-tournaments`. La base est créée dans `data/index/smashranking_players.sqlite3` (modifiable avec `--db`). Les relances mettent à jour les enregistrements existants au lieu de créer des doublons.
+La limite permet de contrôler la durée d'un essai ; omettre `--max-tournaments` pour parcourir tous les tournois retournés par Start.gg. La base est créée dans `data/index/smashranking_players.sqlite3` (modifiable avec `--db`). Les relances réutilisant la même base mettent à jour les enregistrements existants sans créer de doublons.
 
-**Limites connues :** l'index ne couvre que les tournois publiés sur Start.gg et accessibles via l'API ; il n'est pas exhaustif du jeu compétitif mondial. La première collecte complète peut être longue. Le collecteur ne lance pas de collecte automatique en production et n'expose pas encore de recherche dans l'interface.
+Le workflow manuel **Start.gg player index pilot** sur GitHub Actions conserve aussi la base SQLite entre les exécutions grâce au cache GitHub Actions. Augmenter progressivement `max_tournaments` (50, puis 100, etc.) permet d'élargir l'échantillon sans repartir de zéro. Le cache est un mécanisme de commodité, pas une sauvegarde permanente : l'artefact de chaque exécution reste téléchargeable pendant sept jours.
+
+**Limites connues :** l'index ne couvre que les tournois publiés sur Start.gg et accessibles via l'API ; il n'est pas exhaustif du jeu compétitif mondial. Le collecteur ne lance pas encore de collecte automatique en production et n'expose pas encore la recherche globale dans l'interface.
 
 ## Tests
 
