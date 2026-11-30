@@ -91,6 +91,11 @@ class CollectionStats:
     participants_seen: int
     linked_players_seen: int
     unresolved_participants: int
+    distinct_players_total: int
+    new_players_this_run: int
+    previously_known_appearances: int
+    coverage_start: str | None
+    coverage_end: str | None
 
 
 class StartGGClient:
@@ -395,6 +400,11 @@ def collect_index(
 ) -> CollectionStats:
     tournaments_seen = events_seen = entrant_pages = 0
     participants_seen = linked_players_seen = unresolved = 0
+    previously_known_appearances = 0
+    players_before = {
+        row[0] for row in db.execute("SELECT player_id FROM players")
+    }
+    new_players_seen: set[str] = set()
 
     for tournament in client.iter_tournaments(
         per_page=per_page, max_tournaments=max_tournaments
@@ -416,14 +426,40 @@ def collect_index(
                 linked, is_unresolved = upsert_participant(db, str(event_id), record)
                 if linked and not is_unresolved:
                     linked_players_seen += 1
+                    player_id = str(record["participant"].get("player", {}).get("id"))
+                    if player_id in players_before:
+                        previously_known_appearances += 1
+                    else:
+                        new_players_seen.add(player_id)
                 if is_unresolved:
                     unresolved += 1
             entrant_pages += len(pages_for_event)
             db.commit()
 
+    distinct_players_total = db.execute(
+        "SELECT COUNT(*) FROM players"
+    ).fetchone()[0]
+    coverage = db.execute(
+        "SELECT MIN(start_at), MAX(start_at) FROM tournaments WHERE start_at IS NOT NULL"
+    ).fetchone()
+
+    def format_timestamp(value: int | None) -> str | None:
+        if value is None:
+            return None
+        return datetime.fromtimestamp(value, timezone.utc).date().isoformat()
+
     return CollectionStats(
-        tournaments_seen, events_seen, entrant_pages,
-        participants_seen, linked_players_seen, unresolved,
+        tournaments_seen=tournaments_seen,
+        events_seen=events_seen,
+        entrant_pages=entrant_pages,
+        participants_seen=participants_seen,
+        linked_players_seen=linked_players_seen,
+        unresolved_participants=unresolved,
+        distinct_players_total=distinct_players_total,
+        new_players_this_run=len(new_players_seen),
+        previously_known_appearances=previously_known_appearances,
+        coverage_start=format_timestamp(coverage[0]),
+        coverage_end=format_timestamp(coverage[1]),
     )
 
 
@@ -459,8 +495,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Tournaments: {stats.tournaments_seen}")
     print(f"Ultimate events: {stats.events_seen}")
     print(f"Participants: {stats.participants_seen}")
-    print(f"Linked Player IDs: {stats.linked_players_seen}")
+    print(f"Linked participant appearances: {stats.linked_players_seen}")
+    print(f"Distinct players in index: {stats.distinct_players_total}")
+    print(f"New distinct players this run: {stats.new_players_this_run}")
+    print(f"Appearances from previously indexed players: {stats.previously_known_appearances}")
     print(f"Unresolved participants: {stats.unresolved_participants}")
+    print(f"Tournament date coverage (UTC): {stats.coverage_start or 'unknown'} to {stats.coverage_end or 'unknown'}")
     print(f"Database: {args.db}")
     return 0
 
