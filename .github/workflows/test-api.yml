@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feature/api-foundation
+      - feature/global-player-index
 
 permissions:
   contents: read
