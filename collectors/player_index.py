@@ -165,6 +165,8 @@ class StartGGClient:
     ) -> Iterator[dict[str, Any]]:
         if not 1 <= per_page <= MAX_PAGE_SIZE:
             raise ValueError(f"per_page must be between 1 and {MAX_PAGE_SIZE}.")
+        if max_tournaments is not None and max_tournaments < 1:
+            raise ValueError("max_tournaments must be at least 1.")
         page = 1
         yielded = 0
         while True:
@@ -198,7 +200,7 @@ class StartGGClient:
         self,
         event_id: int | str,
         per_page: int = DEFAULT_PAGE_SIZE,
-    ) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+    ) -> Iterator[tuple[dict[str, Any], dict[str, Any], int]]:
         if not 1 <= per_page <= MAX_PAGE_SIZE:
             raise ValueError(f"per_page must be between 1 and {MAX_PAGE_SIZE}.")
         page = 1
