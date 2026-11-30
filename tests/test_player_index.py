@@ -36,7 +36,8 @@ class FakeSession:
 
     def post(self, url, json, timeout):
         self.calls.append(json)
-        return self.responses.pop(0)
+        item = self.responses.pop(0)
+        return item if isinstance(item, FakeResponse) else FakeResponse(item)
 
 
 def test_tournament_query_is_game_scoped_and_paginated():
