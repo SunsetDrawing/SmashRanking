@@ -211,7 +211,7 @@ class StartGGClient:
             page_info = connection.get("pageInfo") or {}
             for entrant in nodes:
                 for participant in entrant.get("participants") or []:
-                    yield event_meta, {"entrant": entrant, "participant": participant}
+                    yield event_meta, {"entrant": entrant, "participant": participant}, page
             total_pages = page_info.get("totalPages")
             if not total_pages or page >= int(total_pages):
                 break
@@ -394,10 +394,13 @@ def collect_index(
             if event_id is None:
                 continue
             events_seen += 1
-            for _event_meta, record in client.iter_event_participants(
+            pages_for_event: set[int] = set()
+            for _event_meta, record, page_number in client.iter_event_participants(
                 event_id, per_page=per_page
             ):
+                pages_for_event.add(page_number)
                 participants_seen += 1
+            entrant_pages += len(pages_for_event)
                 linked, is_unresolved = upsert_participant(db, str(event_id), record)
                 if linked and not is_unresolved:
                     linked_players_seen += 1
