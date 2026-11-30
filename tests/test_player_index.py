@@ -159,3 +159,51 @@ def test_graphql_errors_are_not_silently_ignored():
     )
     with pytest.raises(StartGGError, match="bad query"):
         client.execute("query { invalid }", {})
+
+
+
+class FakeIndexClient:
+    def __init__(self, player_ids):
+        self.player_ids = list(player_ids)
+
+    def iter_tournaments(self, per_page, max_tournaments):
+        yield {
+            "id": 1,
+            "name": "Test tournament",
+            "startAt": 1793404800,
+            "events": [{"id": 99, "name": "Ultimate Singles"}],
+        }
+
+    def iter_event_participants(self, event_id, per_page):
+        for index, player_id in enumerate(self.player_ids, start=1):
+            yield (
+                {"id": event_id, "name": "Ultimate Singles"},
+                {
+                    "entrant": {"id": 5000 + index},
+                    "participant": {
+                        "id": 6000 + index,
+                        "gamerTag": f"Player{player_id}",
+                        "player": {"id": player_id, "gamerTag": f"Player{player_id}"},
+                    },
+                },
+                1,
+            )
+
+
+def test_collection_reports_new_players_existing_appearances_and_coverage(tmp_path):
+    db = open_database(tmp_path / "players.sqlite3")
+
+    first = collect_index(FakeIndexClient([3001]), db)
+    assert first.distinct_players_total == 1
+    assert first.new_players_this_run == 1
+    assert first.previously_known_appearances == 0
+    assert first.coverage_start == "2026-11-30"
+    assert first.coverage_end == "2026-11-30"
+
+    second = collect_index(FakeIndexClient([3001, 3002]), db)
+    assert second.distinct_players_total == 2
+    assert second.new_players_this_run == 1
+    assert second.previously_known_appearances == 1
+    assert second.linked_players_seen == 2
+
+    db.close()
