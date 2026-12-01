@@ -79,11 +79,11 @@ def export_index(
     # Include explicitly configured roster identities even when they have no
     # appearance in the bounded tournament sample. Their zero event count is
     # intentional and must not be interpreted as a competitive result.
+    by_player_id = {str(player["startgg_player_id"]): player for player in players}
     profiles_path = Path(profiles_file)
     if profiles_path.is_file():
         profile_data = json.loads(profiles_path.read_text(encoding="utf-8"))
         profiles = profile_data.get("players", [])
-        by_player_id = {str(player["startgg_player_id"]): player for player in players}
         for profile in profiles:
             if not profile.get("enabled", True) or not profile.get("startgg_player_id"):
                 continue
