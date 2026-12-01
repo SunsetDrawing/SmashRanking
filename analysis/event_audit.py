@@ -22,7 +22,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("redemption", (r"\bredemption\b", r"\bredenci[oó]n\b", r"\bbracket\s+de\s+redenci[oó]n\b")),
     ("amateur", (r"\bamateur\b", r"\bnovice\b")),
     ("ladder", (r"\bladder\b",)),
-    ("doubles", (r"\bdoubles?\b", r"\bduos?\b", r"\bdobles\b", r"\b2v2\b", r"\b2\s*on\s*2\b")),
+    ("doubles", (r"\bdoubles\b", r"\bduos?\b", r"\bdobles\b", r"\b2v2\b", r"\b2\s*on\s*2\b")),
     ("singles", (r"\bsingles?\b", r"\bsingle\b", r"\b1v1\b", r"\b1\s*on\s*1\b", r"\b1on1\b", r"1on1", r"シングルス", r"１on１")),
 )
 
