@@ -83,3 +83,14 @@ def test_global_player_index_is_published_by_collector_workflow():
     assert "actions/configure-pages@v5" in workflow
     assert "actions/upload-pages-artifact@v3" in workflow
     assert "actions/deploy-pages@v4" in workflow
+
+
+def test_trans_inclusive_brand_identity_is_visible_on_both_pages():
+    index = Path("prototype/index.html").read_text(encoding="utf-8")
+    review = Path("prototype/review.html").read_text(encoding="utf-8")
+    for html in (index, review):
+        assert "#5BCEFA" in html
+        assert "#F5A9B8" in html
+        assert "Les personnes trans ont toute leur place" in html
+    assert 'aria-label="Drapeau transgenre"' in index
+    assert "Fièrement inclusif" in index
