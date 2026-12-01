@@ -25,6 +25,7 @@ def qualify_event_for_review(
     tournament_name: str | None,
     start_at: int | None,
     end_at: int | None,
+    entrant_size_min: int | None = None,
 ) -> dict[str, str]:
     """Return a review disposition, never a final ranking-eligibility decision."""
     format_label = classify_event(event_name)
@@ -33,6 +34,15 @@ def qualify_event_for_review(
     if critical_flags.intersection(flags):
         disposition = "review_tournament"
         reason = "Cancellation or unreliable tournament dates require review"
+    elif entrant_size_min is not None and entrant_size_min > 1:
+        disposition = "exclude_non_singles_candidate"
+        reason = f"Start.gg reports at least {entrant_size_min} participants per entrant"
+    elif entrant_size_min == 1 and format_label in NON_SINGLES_LABELS:
+        disposition = "review_format_conflict"
+        reason = "Start.gg reports one participant per entrant, but the event name suggests another format"
+    elif entrant_size_min == 1:
+        disposition = "review_singles_candidate"
+        reason = "Start.gg reports one participant per entrant; verify event integrity"
     elif format_label in NON_SINGLES_LABELS:
         disposition = "exclude_non_singles_candidate"
         reason = f"Event name indicates {format_label.replace('_', ' ')}"
@@ -41,7 +51,7 @@ def qualify_event_for_review(
         reason = "Singles-like name; verify actual format and event integrity"
     else:
         disposition = "review_unknown_format"
-        reason = "Event name does not establish a reliable format"
+        reason = "Event name and available metadata do not establish a reliable format"
 
     if "duration_over_14_days" in flags:
         reason += "; tournament spans over 14 days and may be a series/container"
@@ -50,6 +60,10 @@ def qualify_event_for_review(
         "review_disposition": disposition,
         "review_reason": reason,
         "tournament_flags": ";".join(flags),
+        "entrant_size_evidence": (
+            "startgg" if entrant_size_min is not None
+            else "event_name_heuristic"
+        ),
         "ranking_approved": "no",
     }
 
@@ -61,6 +75,7 @@ def build_qualification_review(db_path: str | Path) -> dict[str, Any]:
         rows = db.execute("""
             SELECT e.event_id, e.name AS event_name, e.tournament_id,
                    t.name AS tournament_name, t.start_at, t.end_at,
+                   e.num_entrants, e.entrant_size_min,
                    COUNT(a.participant_id) AS appearances
             FROM events e
             JOIN tournaments t USING(tournament_id)
@@ -76,7 +91,7 @@ def build_qualification_review(db_path: str | Path) -> dict[str, Any]:
     for row in rows:
         decision = qualify_event_for_review(
             row["event_name"], row["tournament_name"],
-            row["start_at"], row["end_at"],
+            row["start_at"], row["end_at"], row["entrant_size_min"],
         )
         counts[decision["review_disposition"]] += 1
         events.append({
@@ -85,6 +100,8 @@ def build_qualification_review(db_path: str | Path) -> dict[str, Any]:
             "tournament_id": row["tournament_id"],
             "tournament_name": row["tournament_name"],
             "appearances": row["appearances"],
+            "num_entrants": row["num_entrants"],
+            "entrant_size_min": row["entrant_size_min"],
             **decision,
         })
 
@@ -108,7 +125,8 @@ def write_outputs(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     fields = [
         "event_id", "event_name", "tournament_id", "tournament_name",
-        "appearances", "format_label", "review_disposition",
+        "appearances", "num_entrants", "entrant_size_min",
+        "format_label", "review_disposition", "entrant_size_evidence",
         "review_reason", "tournament_flags", "ranking_approved",
     ]
     with (output / "event-qualification-review.csv").open(

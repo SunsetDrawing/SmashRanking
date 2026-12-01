@@ -62,6 +62,8 @@ def test_tournament_query_is_game_scoped_and_paginated():
     }
     assert "videogameIds" in session.calls[0]["query"]
     assert "past: true" in session.calls[0]["query"]
+    assert "entrantSizeMin" in session.calls[0]["query"]
+    assert "numEntrants" in session.calls[0]["query"]
     assert 'sortBy: "endAt desc"' in session.calls[0]["query"]
 
 
@@ -239,4 +241,57 @@ def test_prune_removes_future_tournaments_events_and_orphaned_players(tmp_path):
     assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0
     assert db.execute("SELECT COUNT(*) FROM player_appearances").fetchone()[0] == 0
     assert db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 0
+    db.close()
+
+
+
+def test_event_size_metadata_is_stored_and_refreshed(tmp_path):
+    db = open_database(tmp_path / "players.sqlite3")
+    upsert_tournament(db, {
+        "id": 1, "name": "Local Weekly",
+        "events": [{
+            "id": 99, "name": "Open Bracket",
+            "numEntrants": 32, "entrantSizeMin": 1,
+        }],
+    })
+    row = db.execute(
+        "SELECT num_entrants, entrant_size_min FROM events WHERE event_id='99'"
+    ).fetchone()
+    assert row["num_entrants"] == 32
+    assert row["entrant_size_min"] == 1
+
+    upsert_tournament(db, {
+        "id": 1, "name": "Local Weekly",
+        "events": [{
+            "id": 99, "name": "Open Bracket",
+            "numEntrants": 12, "entrantSizeMin": 2,
+        }],
+    })
+    row = db.execute(
+        "SELECT num_entrants, entrant_size_min FROM events WHERE event_id='99'"
+    ).fetchone()
+    assert row["num_entrants"] == 12
+    assert row["entrant_size_min"] == 2
+    db.close()
+
+
+def test_legacy_event_table_gets_metadata_columns(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    legacy = sqlite3.connect(path)
+    legacy.executescript("""
+        CREATE TABLE tournaments (
+            tournament_id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT,
+            start_at INTEGER, end_at INTEGER, indexed_at TEXT NOT NULL
+        );
+        CREATE TABLE events (
+            event_id TEXT PRIMARY KEY,
+            tournament_id TEXT NOT NULL REFERENCES tournaments(tournament_id),
+            name TEXT NOT NULL, indexed_at TEXT NOT NULL
+        );
+    """)
+    legacy.close()
+
+    db = open_database(path)
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(events)")}
+    assert {"num_entrants", "entrant_size_min"}.issubset(columns)
     db.close()
