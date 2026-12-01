@@ -4,6 +4,10 @@ SmashRanking est un projet communautaire d'analyse compétitive de **Super Smash
 
 Le projet est en développement actif. Les fonctionnalités et interfaces peuvent évoluer.
 
+## Site web
+
+Le prototype SmashRanking est publié avec GitHub Pages : [ouvrir le site SmashRanking](https://sunsetdrawing.github.io/SmashRanking/).
+
 ## Objectifs
 
 - Analyse individuelle des performances d'un joueur.
