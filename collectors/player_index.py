@@ -42,6 +42,8 @@ query IndexUltimateTournaments($page: Int!, $perPage: Int!, $videogameId: ID!) {
       events(filter: { videogameId: [$videogameId] }) {
         id
         name
+        numEntrants
+        entrantSizeMin
       }
     }
   }
@@ -256,6 +258,8 @@ def open_database(path: str | Path) -> sqlite3.Connection:
       event_id TEXT PRIMARY KEY,
       tournament_id TEXT NOT NULL REFERENCES tournaments(tournament_id),
       name TEXT NOT NULL,
+      num_entrants INTEGER,
+      entrant_size_min INTEGER,
       indexed_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS players (
@@ -290,6 +294,14 @@ def open_database(path: str | Path) -> sqlite3.Connection:
     CREATE INDEX IF NOT EXISTS idx_appearances_event ON player_appearances(event_id);
     CREATE INDEX IF NOT EXISTS idx_unresolved_tag ON unresolved_participants(event_tag COLLATE NOCASE);
     """)
+    # Backward-compatible migration for databases created before event metadata.
+    event_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(events)")
+    }
+    if "num_entrants" not in event_columns:
+        connection.execute("ALTER TABLE events ADD COLUMN num_entrants INTEGER")
+    if "entrant_size_min" not in event_columns:
+        connection.execute("ALTER TABLE events ADD COLUMN entrant_size_min INTEGER")
     return connection
 
 
@@ -319,14 +331,19 @@ def upsert_tournament(db: sqlite3.Connection, tournament: dict[str, Any]) -> Non
         if event_id is None:
             continue
         db.execute("""
-          INSERT INTO events(event_id, tournament_id, name, indexed_at)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO events(
+            event_id, tournament_id, name, num_entrants, entrant_size_min, indexed_at
+          ) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT(event_id) DO UPDATE SET
             tournament_id=excluded.tournament_id,
-            name=excluded.name, indexed_at=excluded.indexed_at
+            name=excluded.name,
+            num_entrants=COALESCE(excluded.num_entrants, events.num_entrants),
+            entrant_size_min=COALESCE(excluded.entrant_size_min, events.entrant_size_min),
+            indexed_at=excluded.indexed_at
         """, (
             str(event_id), str(tournament_id),
-            event.get("name") or "Unknown event", now,
+            event.get("name") or "Unknown event",
+            event.get("numEntrants"), event.get("entrantSizeMin"), now,
         ))
 
 
