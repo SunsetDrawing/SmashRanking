@@ -184,10 +184,13 @@ async function getGlobalPlayerIndex() {
 }
 async function loadSuggestions(query) {
   const request = ++suggestionRequestId;
+  const isCurrentRequest = () =>
+    request === suggestionRequestId && $("query").value.trim() === query;
+  const needle = query.normalize("NFKC").toLocaleLowerCase();
+
   try {
     const data = await getGlobalPlayerIndex();
-    if (request !== suggestionRequestId || $("query").value.trim() !== query) return;
-    const needle = query.normalize("NFKC").toLocaleLowerCase();
+    if (!isCurrentRequest()) return;
     const matches = data.players
       .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
       .sort((left, right) => {
@@ -195,17 +198,35 @@ async function loadSuggestions(query) {
         return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
       })
       .slice(0, 8)
-      .map(player => ({
-        ...player,
-        supermajor_player_id: null,
-        enabled: true
-      }));
+      .map(player => ({ ...player, enabled: true }));
     $("searchHint").textContent = data.count.toLocaleString("fr-FR") + " joueurs indexés · index du " + new Date(data.generated_at).toLocaleDateString("fr-FR");
     renderSuggestions(matches, query);
-  } catch (error) {
-    if (request !== suggestionRequestId) return;
-    closeSuggestions();
-    $("searchHint").textContent = "Index global indisponible ; vérifie le prochain déploiement de l'index.";
+  } catch (indexError) {
+    if (!isCurrentRequest()) return;
+    try {
+      const response = await fetch(API_BASE + "/api/players?q=" + encodeURIComponent(query), {
+        headers: { "Accept": "application/json" }
+      });
+      if (!response.ok) throw new Error("API joueurs HTTP " + response.status);
+      const data = await response.json();
+      if (!isCurrentRequest()) return;
+      const matches = (Array.isArray(data.players) ? data.players : [])
+        .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
+        .sort((left, right) => {
+          const a = left.tag.toLocaleLowerCase(), b = right.tag.toLocaleLowerCase();
+          return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
+        })
+        .slice(0, 8)
+        .map(player => ({ ...player, source: "configured_roster", enabled: true }));
+      $("searchHint").textContent = matches.length
+        ? "Index global momentanément indisponible · recherche dans le roster configuré."
+        : "Aucun profil configuré ne correspond à cette recherche.";
+      renderSuggestions(matches, query);
+    } catch (apiError) {
+      if (!isCurrentRequest()) return;
+      closeSuggestions();
+      $("searchHint").textContent = "Recherche indisponible : l’index global et l’API ne répondent pas.";
+    }
   }
 }
 function scheduleSuggestions() {
