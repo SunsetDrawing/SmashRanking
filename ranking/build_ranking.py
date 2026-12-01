@@ -368,8 +368,9 @@ def build_ranking(
             anomalies.append("ONLINE_INCOHERENT")
 
         if (
-            supermajor_participants is not None
-            and participants != supermajor_participants
+            participants_startgg is not None
+            and supermajor_participants is not None
+            and participants_startgg != supermajor_participants
         ):
             anomalies.append("NOMBRE_PARTICIPANTS_DIFFERENT")
 
