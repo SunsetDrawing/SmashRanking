@@ -158,16 +158,17 @@ def compare_rank_profiles(
         encoding="utf-8",
     )
 
-    fieldnames = [
-        key for key, value in events[0].items()
-        if not isinstance(value, (list, dict))
-    ] if events else []
+    fieldnames = list(events[0].keys()) if events else []
     with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         if fieldnames:
             writer.writeheader()
             for row in events:
-                writer.writerow({key: value for key, value in row.items() if key in fieldnames})
+                csv_row = row.copy()
+                csv_row["anomalies"] = json.dumps(
+                    csv_row["anomalies"], ensure_ascii=False
+                )
+                writer.writerow(csv_row)
 
     return report
 
