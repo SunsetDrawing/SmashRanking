@@ -117,3 +117,16 @@ python -m analysis.event_audit --db data/index/smashranking_players.sqlite3 --ou
 Le script génère `event-audit.json`, `event-audit.csv` et `tournament-review.csv`. Il distingue les formats identifiables (Singles, Doubles, Squad Strike, Ladder, Redemption, Amateur et listes d'attente) et laisse les noms ambigus en `unknown`. Il signale aussi les noms de tournois évoquant une annulation, les dates manquantes/incohérentes et les durées supérieures à 14 jours.
 
 **Important :** ces catégories reposent sur les noms et constituent des aides à la revue, pas une preuve officielle du format ni une règle d'éligibilité. Aucun événement ou joueur n'est supprimé, aucune donnée brute n'est modifiée et aucun score n'est calculé ou changé. Les décisions d'éligibilité Singles devront être définies séparément avant leur application au classement.
+
+
+## File de revue d'éligibilité Singles
+
+Avant tout calcul de Power Ranking, une seconde commande prépare une file de revue distincte de l'audit :
+
+```bash
+python -m analysis.event_qualification --db data/index/smashranking_players.sqlite3 --output-dir exports/event-qualification-review
+```
+
+Elle génère `event-qualification-review.json` et `event-qualification-review.csv`. Les événements dont le nom indique clairement un format autre que Singles sont marqués comme candidats à l'exclusion d'un classement Singles ; les noms évoquant Singles restent des candidats à vérifier ; les noms ambigus et les tournois signalés sont envoyés en revue manuelle.
+
+**Aucune ligne n'est automatiquement approuvée pour le classement.** Les noms d'événements ne prouvent pas à eux seuls le format réel, et les indicateurs de durée/annulation sont des alertes, pas des verdicts. Cette étape ne modifie ni les données brutes ni le moteur de scoring.
