@@ -17,13 +17,13 @@ from typing import Any
 
 # Order matters: more specific formats are checked before generic singles/doubles.
 RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("waiting_list", (r"\\bwaiting\\s*list\\b", r"\\bliste\\s+d['’]?attente\\b", r"待機")),
-    ("squad_strike", (r"\\bsquad\\s*strike\\b",)),
-    ("redemption", (r"\\bredemption\\b", r"\\bredenci[oó]n\\b", r"\\bbracket\\s+de\\s+redenci[oó]n\\b")),
-    ("amateur", (r"\\bamateur\\b", r"\\bnovice\\b")),
-    ("ladder", (r"\\bladder\\b",)),
-    ("doubles", (r"\\bdoubles?\\b", r"\\bduos?\\b", r"\\bdobles\\b", r"\\b2v2\\b", r"\\b2\\s*on\\s*2\\b")),
-    ("singles", (r"\\bsingles?\\b", r"\\bsingle\\b", r"\\b1v1\\b", r"\\b1\\s*on\\s*1\\b", r"\\b1on1\\b", r"1on1", r"シングルス", r"１on１")),
+    ("waiting_list", (r"\bwaiting\s*list\b", r"\bliste\s+d['’]?attente\b", r"待機")),
+    ("squad_strike", (r"\bsquad\s*strike\b",)),
+    ("redemption", (r"\bredemption\b", r"\bredenci[oó]n\b", r"\bbracket\s+de\s+redenci[oó]n\b")),
+    ("amateur", (r"\bamateur\b", r"\bnovice\b")),
+    ("ladder", (r"\bladder\b",)),
+    ("doubles", (r"\bdoubles?\b", r"\bduos?\b", r"\bdobles\b", r"\b2v2\b", r"\b2\s*on\s*2\b")),
+    ("singles", (r"\bsingles?\b", r"\bsingle\b", r"\b1v1\b", r"\b1\s*on\s*1\b", r"\b1on1\b", r"1on1", r"シングルス", r"１on１")),
 )
 
 
@@ -39,7 +39,7 @@ def classify_event(name: str | None) -> str:
 def tournament_flags(name: str | None, start_at: int | None, end_at: int | None) -> list[str]:
     flags: list[str] = []
     normalized = (name or "").casefold()
-    if re.search(r"\\b(cancel(?:ed|led|lation)?|annul[ée]?|cancellato|cancelado)\\b", normalized):
+    if re.search(r"\b(cancel(?:ed|led|lation)?|annul[ée]?|cancellato|cancelado)\b", normalized):
         flags.append("cancellation_name")
     if start_at is None or end_at is None:
         flags.append("missing_date")
@@ -113,7 +113,7 @@ def build_audit(db_path: str | Path) -> dict[str, Any]:
 def write_outputs(audit: dict[str, Any], output_dir: str | Path) -> None:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    (output / "event-audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    (output / "event-audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with (output / "event-audit.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=["event_id", "event_name", "tournament_id", "tournament_name", "format_label", "appearances"])
         writer.writeheader()
