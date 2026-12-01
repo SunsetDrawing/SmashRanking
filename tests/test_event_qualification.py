@@ -75,3 +75,17 @@ def test_duration_warning_does_not_override_format_evidence():
     )
     assert result["review_disposition"] == "review_singles_candidate"
     assert "duration_over_14_days" in result["tournament_flags"]
+
+
+def test_double_elimination_is_not_misclassified_as_doubles():
+    from analysis.event_audit import classify_event
+    assert classify_event("Double Elimination") == "unknown"
+
+
+def test_special_bracket_with_individual_entrants_requires_review_not_exclusion():
+    for name in ("Redemption Bracket", "Amateur Bracket", "Squad Strike", "Ladder"):
+        result = qualify_event_for_review(
+            name, "Local Weekly", 100, 200, entrant_size_min=1
+        )
+        assert result["review_disposition"] == "review_special_bracket"
+        assert result["ranking_approved"] == "no"
