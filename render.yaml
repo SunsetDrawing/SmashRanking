@@ -11,3 +11,5 @@ services:
         value: 3.12.2
       - key: STARTGG_TOKEN
         sync: false
+      - key: SMASHRANKING_ARCHIVE_BRANCH
+        value: data-archives
