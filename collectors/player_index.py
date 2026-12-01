@@ -25,7 +25,7 @@ REQUEST_INTERVAL = 60.0 / REQUESTS_PER_MINUTE
 REQUEST_TIMEOUT = 45
 
 TOURNAMENTS_QUERY = """
-query IndexUltimateTournaments($page: Int!, $perPage: Int!, $videogameId: ID!) {
+query IndexUltimateTournaments($page: Int!, $perPage: Int!, $videogameId: ID!, $countryCode: String) {
   tournaments(query: {
     page: $page
     perPage: $perPage
