@@ -168,7 +168,6 @@ def compare_rank_profiles(
             for row in events:
                 writer.writerow({key: value for key, value in row.items() if key in fieldnames})
 
-    report["output"] = {"json": str(json_path), "csv": str(csv_path)}
     return report
 
 
