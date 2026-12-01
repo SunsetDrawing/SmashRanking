@@ -67,14 +67,14 @@ Le collecteur est indépendant du moteur de scoring et ne modifie aucun classeme
 Après avoir configuré `STARTGG_TOKEN` dans le fichier `.env`, lancer depuis la racine :
 
 ```bash
-python -m collectors.player_index --max-tournaments 50
+python -m collectors.player_index --max-tournaments 250
 ```
 
 La limite permet de contrôler la durée d'un essai ; omettre `--max-tournaments` pour parcourir tous les tournois retournés par Start.gg. La base est créée dans `data/index/smashranking_players.sqlite3` (modifiable avec `--db`). Les relances réutilisant la même base mettent à jour les enregistrements existants sans créer de doublons.
 
 Chaque exécution affiche aussi le nombre total de joueurs distincts dans la base, les nouveaux joueurs ajoutés pendant cette exécution, les participations provenant de joueurs déjà indexés, les tournois invalides/futurs supprimés du cache et la couverture temporelle (dates de tournois terminés disponibles, en UTC). Lorsqu'une ancienne base contient des tournois à venir ou sans dates fiables, le collecteur supprime ces tournois, leurs événements et participations, ainsi que les profils qui ne sont plus associés à aucun événement. Les participations associées à un `Player.id` ne doivent pas être confondues avec le nombre de joueurs uniques : un même joueur peut apparaître dans plusieurs événements.
 
-Le workflow manuel **Start.gg player index pilot** sur GitHub Actions conserve aussi la base SQLite entre les exécutions grâce au cache GitHub Actions. Augmenter progressivement `max_tournaments` (50, puis 100, etc.) permet d'élargir l'échantillon sans repartir de zéro. Le cache est un mécanisme de commodité, pas une sauvegarde permanente : l'artefact de chaque exécution reste téléchargeable pendant sept jours.
+Le workflow manuel **Start.gg player index pilot** sur GitHub Actions conserve aussi la base SQLite entre les exécutions grâce au cache GitHub Actions. Augmenter progressivement `max_tournaments` (50, puis 100, 250, etc.) permet d'élargir l'échantillon sans repartir de zéro. Le cache est un mécanisme de commodité, pas une sauvegarde permanente : l'artefact de chaque exécution reste téléchargeable pendant sept jours.
 
 **Limites connues :** l'index ne couvre que les tournois publiés sur Start.gg et accessibles via l'API ; il n'est pas exhaustif du jeu compétitif mondial. Le collecteur ne lance pas encore de collecte automatique en production et n'expose pas encore la recherche globale dans l'interface.
 
