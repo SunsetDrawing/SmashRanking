@@ -4,15 +4,15 @@ from pathlib import Path
 def test_prototype_uses_smashranking_api():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "https://smashranking-api.onrender.com" in html
-    assert '"/api/players?q="' in html
-    assert "fetch(API_BASE +" in html
+    assert 'fetch("./data/player-index.json"' in html
+    assert "getGlobalPlayerIndex()" in html
 
 
 def test_prototype_exposes_loading_empty_and_unavailable_states():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "RECHERCHE EN COURS" in html
     assert "AUCUNE CORRESPONDANCE" in html
-    assert "API TEMPORAIREMENT INDISPONIBLE" in html
+    assert "INDEX GLOBAL INDISPONIBLE" in html
 
 
 def test_prototype_does_not_claim_search_is_simulated():
@@ -57,7 +57,7 @@ def test_player_search_has_accessible_live_suggestions():
 def test_player_search_debounces_and_cancels_stale_requests():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "setTimeout(() => loadSuggestions(query), 250)" in html
-    assert "suggestionController.abort()" in html
+    assert "suggestionRequestId++" in html
     assert 'query.length < 2' in html
 
 
