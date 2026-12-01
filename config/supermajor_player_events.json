@@ -21,6 +21,60 @@
         "tournament": "Ultimate Fighting Arena 2026",
         "event": "Super Smash Bros. Ultimate (Switch)",
         "notes": "Confirmed by Start.gg bracket URL and MkLeo's Supermajor 2026 profile; 5th place of 465 entrants."
+      },
+      {
+        "startgg_event_id": "1424385",
+        "tournament": "Genesis X3",
+        "event": "Ultimate Singles",
+        "notes": "MkLeo's Start.gg 2026 archive; matched to Supermajor's 2026 player results (17th/790)."
+      },
+      {
+        "startgg_event_id": "1428416",
+        "tournament": "Let's Make BIG Moves 2026",
+        "event": "Ultimate Singles",
+        "notes": "MkLeo's Start.gg 2026 archive; matched to Supermajor's 2026 player results (5th/870)."
+      },
+      {
+        "startgg_event_id": "1452997",
+        "tournament": "Zenkoku Taikai 4",
+        "event": "Zenkoku Taikai 4 - Ultimate Singles",
+        "notes": "Start.gg event archive and Supermajor event page; 1st/200."
+      },
+      {
+        "startgg_event_id": "1465899",
+        "tournament": "LVL UP EXPO 2026",
+        "event": "Smash Ultimate Singles ($10,000 Prize Pool)",
+        "notes": "Start.gg event archive and Supermajor event page; 17th/608."
+      },
+      {
+        "startgg_event_id": "1493422",
+        "tournament": "Get On My Level 2026 - Canadian Fighting Game Championships",
+        "event": "Super Smash Bros. Ultimate - Singles",
+        "notes": "Start.gg event archive and Supermajor event page; 2nd/476 on Supermajor."
+      },
+      {
+        "startgg_event_id": "1537501",
+        "tournament": "BLINK RESPAWN 2026",
+        "event": "Super Smash Bros. Ultimate",
+        "notes": "Start.gg event archive and Supermajor event page; 2nd/214."
+      },
+      {
+        "startgg_event_id": "1538653",
+        "tournament": "Best of the West IV: Meteor Crash",
+        "event": "Ultimate Singles",
+        "notes": "Start.gg event archive and Supermajor event page; 1st/145."
+      },
+      {
+        "startgg_event_id": "1564665",
+        "tournament": "ClashMania 2026",
+        "event": "SSBU Singles - Switch (SATURDAY & SUNDAY)",
+        "notes": "MkLeo's Start.gg 2026 archive; matched to Supermajor's 2026 player results (1st/336)."
+      },
+      {
+        "startgg_event_id": "1687524",
+        "tournament": "LEGENDS7",
+        "event": "ULTIMATE Singles",
+        "notes": "Start.gg event archive and Supermajor event page; 1st/273."
       }
     ]
   }
