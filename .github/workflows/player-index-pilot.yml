@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       max_tournaments:
-        description: "Nombre maximum de tournois à indexer (50 pour le pilote élargi)"
+        description: "Nombre maximum de tournois à indexer (250 pour le prochain échantillon)"
         required: true
-        default: 50
+        default: 250
         type: number
 
 permissions:
