@@ -202,8 +202,9 @@ def build_ranking(
 
         sm = supermajor_by_id.get(event_id)
 
-        # Start.gg reste la source de référence.
-        participants = sg.get("numEntrants")
+        # Les deux sources sont conservées ; le calcul retient le minimum
+        # lorsqu’elles sont disponibles toutes les deux.
+        participants_startgg = sg.get("numEntrants")
         placement = sg.get("placement")
         online_sg = bool(sg.get("isOnline", False))
 
@@ -247,6 +248,29 @@ def build_ranking(
             supermajor_placement = None
 
             qualifying_ufs = []
+
+        # ----------------------------------------------------
+        # NOMBRE DE PARTICIPANTS RETENU POUR LE CALCUL
+        # ----------------------------------------------------
+
+        if participants_startgg is not None and supermajor_participants is not None:
+            participants = min(participants_startgg, supermajor_participants)
+            participants_source = "minimum_both"
+        elif participants_startgg is not None:
+            participants = participants_startgg
+            participants_source = "startgg_only"
+        elif supermajor_participants is not None:
+            participants = supermajor_participants
+            participants_source = "supermajor_only"
+        else:
+            participants = None
+            participants_source = "missing"
+
+        participants_delta = (
+            participants_startgg - supermajor_participants
+            if participants_startgg is not None and supermajor_participants is not None
+            else None
+        )
 
         # ----------------------------------------------------
         # CLASSIFICATION
@@ -344,8 +368,9 @@ def build_ranking(
             anomalies.append("ONLINE_INCOHERENT")
 
         if (
-            supermajor_participants is not None
-            and participants != supermajor_participants
+            participants_startgg is not None
+            and supermajor_participants is not None
+            and participants_startgg != supermajor_participants
         ):
             anomalies.append("NOMBRE_PARTICIPANTS_DIFFERENT")
 
@@ -366,8 +391,11 @@ def build_ranking(
             "classification": classification,
             "excluded": excluded,
 
-            "participants_startgg": participants,
+            "participants_startgg": participants_startgg,
             "participants_supermajor": supermajor_participants,
+            "participants_used": participants,
+            "participants_source": participants_source,
+            "participants_delta": participants_delta,
 
             "placement_startgg": placement,
             "placement_supermajor": supermajor_placement,
@@ -472,7 +500,9 @@ def build_ranking(
 
             f"    Placement : "
             f"{result['placement_startgg']} / "
-            f"{result['participants_startgg']}\n"
+            f"{result['participants_used']} "
+            f"(Start.gg: {result['participants_startgg']}, "
+            f"Supermajor: {result['participants_supermajor']})\n"
 
             f"    Rang : "
             f"{result['rank'] or 'Non classé'} "
