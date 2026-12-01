@@ -10,6 +10,15 @@
       "prefix": "LETZ",
       "main_character": "Young Link",
       "main_character_icon_url": "https://ssbworld.com/images/character-profiles/square/younglink_00.png"
+    },
+    {
+      "tag": "Glutonny",
+      "startgg_profile_url": "https://www.start.gg/user/7611d833",
+      "startgg_user_id": 2613,
+      "startgg_player_id": 6122,
+      "supermajor_player_id": "S6122",
+      "enabled": true,
+      "prefix": "Solary"
     }
   ]
 }
