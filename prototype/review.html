@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#17212d">
+<meta name="theme-color" content="#fff9fb">
 <title>SmashRanking — Validation des événements</title>
 <style>
 :root{color-scheme:dark;--bg:#10151c;--panel:#1a222d;--line:#344252;--muted:#9aa9b9;--text:#f4f7fb;--cyan:#62e6dc;--green:#83d9a8;--amber:#f2bd78;--red:#f08d8d}
@@ -30,6 +30,34 @@ button:hover,.filebtn:hover{border-color:var(--pink)}
 .review-banner:before{content:"";border-radius:8px;background:linear-gradient(to bottom,#5BCEFA 0 20%,#F5A9B8 20% 40%,#fff 40% 60%,#F5A9B8 60% 80%,#5BCEFA 80%)}
 .review-banner strong{display:block;color:#fff}
 .review-banner span{display:block;color:#d4deea;font-size:12px;margin-top:3px}
+
+/* Light trans-pride theme: soft canvas, crisp navy typography, vivid accents. */
+:root{color-scheme:light;--bg:#f8f9fc;--panel:#fff;--line:#dce3ec;--muted:#66758a;--text:#202b3a;--cyan:#168fc1;--pink:#d96e8c}
+body{background:linear-gradient(125deg,#fff 0%,#fff9fb 42%,#f2faff 100%);background-attachment:fixed;color:var(--text)}
+header{background:rgba(255,255,255,.88);border-bottom-color:#dce3ec;color:#263448}
+.brand small{color:#718096}.brand span,.eyebrow{color:#bd5474}
+main{color:#202b3a}.intro{color:#66758a}
+.toolbar{background:rgba(255,255,255,.88);border-color:#dce3ec;box-shadow:0 8px 24px #30445a0a}
+button,.filebtn{background:#f4f7fb;color:#33445a;border-color:#d4deea}
+button.primary,.filebtn.primary{background:linear-gradient(100deg,#5BCEFA,#F5A9B8);color:#17283a;border-color:#e7a3b6}
+button:hover,.filebtn:hover{border-color:#d96e8c}
+input[type=search],select{background:#fff;color:#263448;border-color:#d4deea}
+.hint,.filters label,.statusline,.footerbar{color:#66758a}
+.warning{background:#fff8ed;border-color:#ead6b4;color:#77572b}.warning strong{color:#62451e}
+.stat{background:linear-gradient(135deg,#fff,#fbfcff);border-color:#dce3ec;box-shadow:0 8px 22px #30445a0a}
+.stat b{color:#263448}.stat span{color:#66758a}
+.tablewrap{background:#fff;border-color:#dce3ec}
+th{background:#f1f5fa;color:#637188}
+td{border-top-color:#e8edf3;color:#33445a}
+tbody tr:hover{background:#f5faff}
+.tag{border-color:#d4deea;color:#526176}
+.tag.good{color:#237a53;border-color:#b9dfcb}.tag.warn{color:#94651f;border-color:#ead6b4}.tag.bad{color:#b64d58;border-color:#e8c2c5}
+.reason{color:#58677b}.sub{color:#718096}
+.empty{color:#66758a}.empty b{color:#263448}
+a{color:#087eae}
+.review-banner{background:linear-gradient(110deg,#f0faff,#fff5f8 72%,#fff);border-color:#d9e3ed;box-shadow:0 8px 24px #30445a0a}
+.review-banner strong{color:#263448}.review-banner span{color:#58677b}
+
 </style>
 </head>
 <body>
