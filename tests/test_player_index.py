@@ -323,8 +323,10 @@ def test_public_search_export_contains_linked_players_only(tmp_path):
     db.commit()
     db.close()
 
+    empty_profiles = tmp_path / "players.json"
+    empty_profiles.write_text('{"players": []}', encoding="utf-8")
     output = tmp_path / "public" / "player-index.json"
-    assert export_index(db_path, output) == 1
+    assert export_index(db_path, output, empty_profiles) == 1
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
     assert payload["count"] == 1
@@ -340,3 +342,31 @@ def test_public_search_export_requires_existing_database(tmp_path):
     from collectors.export_player_search import export_index
     with pytest.raises(FileNotFoundError):
         export_index(tmp_path / "missing.sqlite3", tmp_path / "index.json")
+
+
+def test_public_search_export_includes_configured_roster_without_tournament_appearances(tmp_path):
+    import json
+    from collectors.export_player_search import export_index
+    from collectors.player_index import open_database
+
+    db_path = tmp_path / "players.sqlite3"
+    db = open_database(db_path)
+    db.close()
+    profiles = tmp_path / "players.json"
+    profiles.write_text(json.dumps({"players": [{
+        "tag": "SUNSET", "prefix": "LETZ", "startgg_user_id": 1409462,
+        "startgg_player_id": 2168458,
+        "startgg_profile_url": "https://www.start.gg/user/aaba517a",
+        "main_character": "Young Link", "enabled": True,
+    }]}), encoding="utf-8")
+
+    output = tmp_path / "public" / "player-index.json"
+    assert export_index(db_path, output, profiles) == 1
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    player = payload["players"][0]
+    assert player["tag"] == "SUNSET"
+    assert player["prefix"] == "LETZ"
+    assert player["startgg_player_id"] == "2168458"
+    assert player["event_count"] == 0
+    assert player["source"] == "configured_roster"
+    assert player["main_character"] == "Young Link"

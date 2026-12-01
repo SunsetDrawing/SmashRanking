@@ -8,7 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-def export_index(database: str | Path, output: str | Path) -> int:
+def export_index(
+    database: str | Path,
+    output: str | Path,
+    profiles_file: str | Path = "config/players.json",
+) -> int:
     db_path = Path(database)
     if not db_path.is_file():
         raise FileNotFoundError(f"Player index database not found: {db_path}")
@@ -46,6 +50,46 @@ def export_index(database: str | Path, output: str | Path) -> int:
     finally:
         connection.close()
 
+    # Include explicitly configured roster identities even when they have no
+    # appearance in the bounded tournament sample. Their zero event count is
+    # intentional and must not be interpreted as a competitive result.
+    profiles_path = Path(profiles_file)
+    if profiles_path.is_file():
+        profile_data = json.loads(profiles_path.read_text(encoding="utf-8"))
+        profiles = profile_data.get("players", [])
+        by_player_id = {str(player["startgg_player_id"]): player for player in players}
+        for profile in profiles:
+            if not profile.get("enabled", True) or not profile.get("startgg_player_id"):
+                continue
+            player_id = str(profile["startgg_player_id"])
+            entry = by_player_id.get(player_id)
+            if entry is None:
+                slug = profile.get("startgg_profile_url", "").rstrip("/").split("/")[-1]
+                entry = {
+                    "tag": profile["tag"],
+                    "prefix": profile.get("prefix"),
+                    "startgg_player_id": player_id,
+                    "startgg_user_id": str(profile["startgg_user_id"]) if profile.get("startgg_user_id") else None,
+                    "startgg_user_slug": slug or None,
+                    "startgg_profile_url": profile.get("startgg_profile_url"),
+                    "event_count": 0,
+                    "first_event_at": None,
+                    "last_event_at": None,
+                    "source": "configured_roster",
+                }
+                players.append(entry)
+                by_player_id[player_id] = entry
+            else:
+                # The indexed Start.gg tag remains canonical; optional curated
+                # metadata fills gaps without overwriting observed tournament data.
+                if not entry.get("prefix") and profile.get("prefix"):
+                    entry["prefix"] = profile["prefix"]
+                entry["source"] = "tournament_index"
+            for field in ("country_code", "main_character", "main_character_icon_url"):
+                if profile.get(field):
+                    entry[field] = profile[field]
+
+    players.sort(key=lambda player: (player["tag"].casefold(), str(player["startgg_player_id"])))
     destination = Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     payload = {
