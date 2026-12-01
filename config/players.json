@@ -19,6 +19,14 @@
       "supermajor_player_id": "S6122",
       "enabled": true,
       "prefix": "Solary"
+    },
+    {
+      "tag": "MkLeo",
+      "startgg_profile_url": "https://www.start.gg/user/3f297e74",
+      "startgg_player_id": 222927,
+      "supermajor_player_id": "S222927",
+      "enabled": true,
+      "prefix": "LG"
     }
   ]
 }
