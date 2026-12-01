@@ -67,3 +67,19 @@ def test_player_suggestions_support_keyboard_selection():
     assert 'event.key === "ArrowUp"' in html
     assert 'event.key === "Enter"' in html
     assert 'event.key === "Escape"' in html
+
+
+def test_player_search_uses_published_global_index_not_roster_api():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert 'fetch("./data/player-index.json"' in html
+    assert "getGlobalPlayerIndex()" in html
+    assert "data.players" in html
+    assert "API_BASE + \"/api/players?q=\"" not in html
+
+
+def test_global_player_index_is_published_by_collector_workflow():
+    workflow = Path(".github/workflows/player-index-pilot.yml").read_text(encoding="utf-8")
+    assert "collectors.export_player_search" in workflow
+    assert "actions/configure-pages@v5" in workflow
+    assert "actions/upload-pages-artifact@v3" in workflow
+    assert "actions/deploy-pages@v4" in workflow
