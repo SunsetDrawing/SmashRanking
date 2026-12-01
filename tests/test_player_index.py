@@ -58,7 +58,7 @@ def test_tournament_query_is_game_scoped_and_paginated():
 
     assert [item["id"] for item in tournaments] == [10, 11]
     assert session.calls[0]["variables"] == {
-        "page": 1, "perPage": 25, "videogameId": "1386"
+        "page": 1, "perPage": 25, "videogameId": "1386", "countryCode": None
     }
     assert "videogameIds" in session.calls[0]["query"]
     assert "past: true" in session.calls[0]["query"]
@@ -370,3 +370,44 @@ def test_public_search_export_includes_configured_roster_without_tournament_appe
     assert player["event_count"] == 0
     assert player["source"] == "configured_roster"
     assert player["main_character"] == "Young Link"
+
+
+
+def test_tournament_query_supports_country_code_filter():
+    session = FakeSession([{"data": {"tournaments": {
+        "pageInfo": {"totalPages": 1},
+        "nodes": [{
+            "id": 10, "name": "French Weekly", "countryCode": "FR",
+            "startAt": 1793404800, "endAt": 1793404800, "events": [],
+        }],
+    }}}])
+    client = StartGGClient("test-token", session=session, request_interval=0)
+
+    tournaments = list(client.iter_tournaments(country_code="fr"))
+
+    assert len(tournaments) == 1
+    assert tournaments[0]["countryCode"] == "FR"
+    assert session.calls[0]["variables"]["countryCode"] == "FR"
+    assert "countryCode: $countryCode" in session.calls[0]["query"]
+
+
+def test_tournament_country_code_is_persisted_and_migrated(tmp_path):
+    db = open_database(tmp_path / "players.sqlite3")
+    upsert_tournament(db, {
+        "id": 1, "name": "French Weekly", "countryCode": "FR",
+        "startAt": 1793404800, "endAt": 1793404800, "events": [],
+    })
+    row = db.execute(
+        "SELECT country_code FROM tournaments WHERE tournament_id='1'"
+    ).fetchone()
+    assert row["country_code"] == "FR"
+
+    upsert_tournament(db, {
+        "id": 1, "name": "French Weekly", "countryCode": None,
+        "startAt": 1793404800, "endAt": 1793404800, "events": [],
+    })
+    row = db.execute(
+        "SELECT country_code FROM tournaments WHERE tournament_id='1'"
+    ).fetchone()
+    assert row["country_code"] == "FR"
+    db.close()
