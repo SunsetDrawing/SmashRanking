@@ -8,10 +8,36 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def load_verified_supermajor_links(path: str | Path) -> dict[str, str]:
+    source = Path(path)
+    if not source.is_file():
+        return {}
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != 1 or not isinstance(payload.get("players"), list):
+        raise ValueError("Unsupported Supermajor player-link registry schema.")
+    links: dict[str, str] = {}
+    used_ids: set[str] = set()
+    for profile in payload["players"]:
+        if profile.get("status") != "verified":
+            continue
+        startgg_id = str(profile.get("startgg_player_id", "")).strip()
+        supermajor_id = str(profile.get("supermajor_player_id", "")).strip()
+        if not startgg_id or not supermajor_id:
+            raise ValueError("Verified Supermajor links require both player IDs.")
+        if startgg_id in links:
+            raise ValueError(f"Duplicate verified Start.gg player ID: {startgg_id}")
+        if supermajor_id in used_ids:
+            raise ValueError(f"Supermajor player ID is assigned more than once: {supermajor_id}")
+        links[startgg_id] = supermajor_id
+        used_ids.add(supermajor_id)
+    return links
+
+
 def export_index(
     database: str | Path,
     output: str | Path,
     profiles_file: str | Path = "config/players.json",
+    supermajor_links_file: str | Path = "config/supermajor_players.json",
 ) -> int:
     db_path = Path(database)
     if not db_path.is_file():
@@ -80,14 +106,19 @@ def export_index(
                 players.append(entry)
                 by_player_id[player_id] = entry
             else:
-                # The indexed Start.gg tag remains canonical; optional curated
-                # metadata fills gaps without overwriting observed tournament data.
                 if not entry.get("prefix") and profile.get("prefix"):
                     entry["prefix"] = profile["prefix"]
                 entry["source"] = "tournament_index"
             for field in ("country_code", "main_character", "main_character_icon_url"):
                 if profile.get(field):
                     entry[field] = profile[field]
+
+    # Only curator-verified Supermajor identities are published. Candidates
+    # and rejected links never leak into the public search index.
+    for startgg_id, supermajor_id in load_verified_supermajor_links(supermajor_links_file).items():
+        entry = by_player_id.get(startgg_id)
+        if entry is not None:
+            entry["supermajor_player_id"] = supermajor_id
 
     players.sort(key=lambda player: (player["tag"].casefold(), str(player["startgg_player_id"])))
     destination = Path(output)
@@ -109,8 +140,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="data/index/smashranking_players.sqlite3")
     parser.add_argument("--output", default="prototype/data/player-index.json")
+    parser.add_argument("--supermajor-links", default="config/supermajor_players.json")
     args = parser.parse_args()
-    count = export_index(args.db, args.output)
+    count = export_index(args.db, args.output, supermajor_links_file=args.supermajor_links)
     print(f"Exported {count} searchable players to {args.output}")
     return 0
 
