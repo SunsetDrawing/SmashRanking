@@ -4,15 +4,15 @@ from pathlib import Path
 def test_prototype_uses_smashranking_api():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "https://smashranking-api.onrender.com" in html
-    assert '"/api/players?q="' in html
-    assert "fetch(API_BASE +" in html
+    assert 'fetch("./data/player-index.json"' in html
+    assert "getGlobalPlayerIndex()" in html
 
 
 def test_prototype_exposes_loading_empty_and_unavailable_states():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "RECHERCHE EN COURS" in html
     assert "AUCUNE CORRESPONDANCE" in html
-    assert "API TEMPORAIREMENT INDISPONIBLE" in html
+    assert "INDEX GLOBAL INDISPONIBLE" in html
 
 
 def test_prototype_does_not_claim_search_is_simulated():
@@ -57,7 +57,7 @@ def test_player_search_has_accessible_live_suggestions():
 def test_player_search_debounces_and_cancels_stale_requests():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "setTimeout(() => loadSuggestions(query), 250)" in html
-    assert "suggestionController.abort()" in html
+    assert "suggestionRequestId++" in html
     assert 'query.length < 2' in html
 
 
@@ -67,3 +67,19 @@ def test_player_suggestions_support_keyboard_selection():
     assert 'event.key === "ArrowUp"' in html
     assert 'event.key === "Enter"' in html
     assert 'event.key === "Escape"' in html
+
+
+def test_player_search_uses_published_global_index_not_roster_api():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert 'fetch("./data/player-index.json"' in html
+    assert "getGlobalPlayerIndex()" in html
+    assert "data.players" in html
+    assert "API_BASE + \"/api/players?q=\"" not in html
+
+
+def test_global_player_index_is_published_by_collector_workflow():
+    workflow = Path(".github/workflows/player-index-pilot.yml").read_text(encoding="utf-8")
+    assert "collectors.export_player_search" in workflow
+    assert "actions/configure-pages@v5" in workflow
+    assert "actions/upload-pages-artifact@v3" in workflow
+    assert "actions/deploy-pages@v4" in workflow

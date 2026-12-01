@@ -26,8 +26,10 @@ const $ = id => document.getElementById(id);
 let currentPlayer = null;
 let suggestionTimer = null;
 let suggestionController = null;
+let suggestionRequestId = 0;
 let activeSuggestion = -1;
 let latestSuggestions = [];
+let globalPlayerIndexPromise = null;
 const roster = new Map();
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -79,31 +81,57 @@ function selectSuggestion(index) {
   closeSuggestions();
   renderPlayer(player);
 }
+async function getGlobalPlayerIndex() {
+  if (!globalPlayerIndexPromise) {
+    globalPlayerIndexPromise = fetch("./data/player-index.json", { headers: { "Accept": "application/json" } })
+      .then(response => {
+        if (!response.ok) throw new Error("Index HTTP " + response.status);
+        return response.json();
+      })
+      .then(data => {
+        if (!data || data.schema_version !== 1 || !Array.isArray(data.players)) {
+          throw new Error("Format d'index invalide");
+        }
+        return data;
+      })
+      .catch(error => {
+        globalPlayerIndexPromise = null;
+        throw error;
+      });
+  }
+  return globalPlayerIndexPromise;
+}
 async function loadSuggestions(query) {
-  if (suggestionController) suggestionController.abort();
-  suggestionController = new AbortController();
-  const controller = suggestionController;
+  const request = ++suggestionRequestId;
   try {
-    const response = await fetch(API_BASE + "/api/players?q=" + encodeURIComponent(query), {
-      headers: { "Accept": "application/json" }, signal: controller.signal
-    });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const data = await response.json();
-    if (controller !== suggestionController || $("query").value.trim() !== query) return;
-    renderSuggestions(data.players || [], query);
+    const data = await getGlobalPlayerIndex();
+    if (request !== suggestionRequestId || $("query").value.trim() !== query) return;
+    const needle = query.normalize("NFKC").toLocaleLowerCase();
+    const matches = data.players
+      .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
+      .sort((left, right) => {
+        const a = left.tag.toLocaleLowerCase(), b = right.tag.toLocaleLowerCase();
+        return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
+      })
+      .slice(0, 8)
+      .map(player => ({
+        ...player,
+        supermajor_player_id: null,
+        enabled: true
+      }));
+    $("searchHint").textContent = data.count.toLocaleString("fr-FR") + " joueurs indexés · index du " + new Date(data.generated_at).toLocaleDateString("fr-FR");
+    renderSuggestions(matches, query);
   } catch (error) {
-    if (error.name === "AbortError") return;
-    if (controller === suggestionController) {
-      closeSuggestions();
-      $("searchHint").textContent = "Suggestions indisponibles pour le moment ; tu peux toujours lancer une recherche.";
-    }
+    if (request !== suggestionRequestId) return;
+    closeSuggestions();
+    $("searchHint").textContent = "Index global indisponible ; vérifie le prochain déploiement de l'index.";
   }
 }
 function scheduleSuggestions() {
   const query = $("query").value.trim();
   clearTimeout(suggestionTimer);
   if (query.length < 2) {
-    if (suggestionController) suggestionController.abort();
+    suggestionRequestId++;
     closeSuggestions();
     $("searchHint").textContent = "Saisis au moins 2 caractères pour afficher les suggestions.";
     return;
@@ -119,42 +147,49 @@ function renderPlayer(player) {
     ? '<a href="' + escapeHTML(player.startgg_profile_url) + '" target="_blank" rel="noopener">Ouvrir le profil ↗</a>' : "";
   $("resultArea").innerHTML =
     '<article class="card"><div class="playerhead"><div class="avatar">' + escapeHTML((player.tag || "?").charAt(0).toUpperCase()) + '</div>' +
-    '<div class="player"><h3>' + escapeHTML(player.tag) + '</h3><p>Profil enregistré · Super Smash Bros. Ultimate</p></div><span class="pill">API</span></div>' +
+    '<div class="player"><h3>' + escapeHTML(player.tag) + '</h3><p>Profil indexé · Super Smash Bros. Ultimate</p></div><span class="pill">API</span></div>' +
     '<div class="sources"><div class="source"><div class="sourcehead"><b>Start.gg</b><span class="ok">● Données API</span></div>' +
     '<div class="label">User ID</div><div class="value">' + displayValue(player.startgg_user_id) + '</div>' +
     '<div class="label" style="margin-top:9px">Player ID</div><div class="value">' + displayValue(player.startgg_player_id) + '</div>' + startLink + '</div>' +
     '<div class="source"><div class="sourcehead"><b>Supermajor</b><span class="ok">● Profil associé</span></div>' +
     '<div class="label">Player ID</div><div class="value">' + displayValue(player.supermajor_player_id) + '</div>' +
     '<a href="https://supermajor.gg/" target="_blank" rel="noopener">Ouvrir Supermajor ↗</a></div></div>' +
-    '<div class="actions"><span class="muted">Profil récupéré depuis le backend SmashRanking</span><button class="btn" id="addBtn" type="button">＋ Ajouter au roster</button></div></article>';
+    '<div class="actions"><span class="muted">Identité issue de l’index historique Start.gg</span><button class="btn" id="addBtn" type="button">＋ Ajouter au roster</button></div></article>';
   $("addBtn").addEventListener("click", addPlayer);
 }
 function renderEmpty(query) {
   currentPlayer = null;
   $("resultTitle").textContent = "AUCUNE CORRESPONDANCE";
   $("resultMeta").textContent = "Recherche API terminée";
-  $("resultArea").innerHTML = '<div class="empty"><b>Aucun joueur trouvé pour « ' + escapeHTML(query) + ' »</b>Ce tag ne figure pas dans le roster actuellement configuré sur le serveur.</div>';
+  $("resultArea").innerHTML = '<div class="empty"><b>Aucun joueur trouvé pour « ' + escapeHTML(query) + ' »</b>Ce tag ne figure pas dans l’index global actuellement publié.</div>';
 }
 async function searchPlayers(query) {
   query = query.trim();
   clearTimeout(suggestionTimer);
-  if (suggestionController) suggestionController.abort();
+  suggestionRequestId++;
   closeSuggestions();
   if (!query) { toast("Entre un pseudo pour lancer la recherche."); $("query").focus(); return; }
   currentPlayer = null;
   $("resultTitle").textContent = "RECHERCHE EN COURS";
-  $("resultMeta").textContent = "Interrogation du backend";
-  $("resultArea").innerHTML = '<div class="empty"><b>Recherche en cours…</b>Le serveur gratuit peut avoir besoin de quelques secondes pour se réveiller.</div>';
+  $("resultMeta").textContent = "Index global Start.gg";
+  $("resultArea").innerHTML = '<div class="empty"><b>Recherche dans l’index global…</b>Chargement de la base de joueurs publiée sur GitHub Pages.</div>';
   try {
-    const response = await fetch(API_BASE + "/api/players?q=" + encodeURIComponent(query), { headers: { "Accept": "application/json" } });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const data = await response.json();
-    if (data.players && data.players.length) renderPlayer(data.players[0]); else renderEmpty(query);
+    const data = await getGlobalPlayerIndex();
+    const needle = query.normalize("NFKC").toLocaleLowerCase();
+    const matches = data.players
+      .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
+      .sort((left, right) => {
+        const a = left.tag.toLocaleLowerCase(), b = right.tag.toLocaleLowerCase();
+        return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
+      });
+    if (matches.length) renderPlayer({ ...matches[0], supermajor_player_id: null });
+    else renderEmpty(query);
+    $("resultMeta").textContent = matches.length + " correspondance(s) · " + data.count.toLocaleString("fr-FR") + " joueurs indexés";
   } catch (error) {
     currentPlayer = null;
-    $("resultTitle").textContent = "API TEMPORAIREMENT INDISPONIBLE";
-    $("resultMeta").textContent = "Connexion non établie";
-    $("resultArea").innerHTML = '<div class="empty"><b>Impossible de joindre SmashRanking.</b>Le serveur Render est peut-être en veille. Réessaie dans une minute. Si le problème persiste, nous vérifierons le déploiement.</div>';
+    $("resultTitle").textContent = "INDEX GLOBAL INDISPONIBLE";
+    $("resultMeta").textContent = "Connexion à l'index impossible";
+    $("resultArea").innerHTML = '<div class="empty"><b>Impossible de charger l’index global.</b>Le dernier index doit être publié par le workflow Start.gg. Réessaie après son déploiement.</div>';
   }
 }
 function addPlayer() {
