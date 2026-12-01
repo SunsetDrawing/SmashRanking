@@ -87,7 +87,7 @@ function importData(data){
  let list=Array.isArray(data)?data:(Array.isArray(data.events)?data.events:null);
  if(!list)throw new Error("Le fichier ne contient pas de liste d'événements reconnue.");
  const normalized=list.map(normalize).filter(Boolean);if(!normalized.length)throw new Error("Aucun événement exploitable : vérifie le fichier importé.");
- events=normalized;page=0;const options=[...new Set(events.map(e=>e.review_disposition))].sort();$("recommendation").innerHTML='<option value="">Toutes</option>'+options.map(v=>'<option value="'+esc(v)+'">'+esc(labelDisposition(v))+'</option>').join("");
+ events=normalized;for(const raw of list){const id=String(raw.event_id??raw.id??"").trim();const saved=raw.moderation||{};const imported=raw.manual_decision||saved.decision;if(id&&imported&&["pending","approved_singles","excluded","needs_review"].includes(imported)){decisions[id]={decision:imported,note:saved.note||raw.moderation_note||"",updated_at:saved.updated_at||new Date().toISOString()};}}saveDecisions();page=0;const options=[...new Set(events.map(e=>e.review_disposition))].sort();$("recommendation").innerHTML='<option value="">Toutes</option>'+options.map(v=>'<option value="'+esc(v)+'">'+esc(labelDisposition(v))+'</option>').join("");
  $("status").textContent=events.length.toLocaleString("fr-FR")+" événements importés. Les décisions déjà enregistrées localement sont conservées pour les mêmes identifiants.";render();
 }
 $("fileInput").addEventListener("change",async ev=>{const file=ev.target.files[0];if(!file)return;try{const text=await file.text();const data=file.name.toLowerCase().endsWith(".json")?JSON.parse(text):csvParse(text);importData(data);}catch(err){$("status").textContent="Import impossible : "+err.message;}ev.target.value="";});
