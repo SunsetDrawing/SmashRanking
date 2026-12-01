@@ -11,8 +11,8 @@ from config.settings import CONFIG_DIR
 RANK_PROFILES_FILE = CONFIG_DIR / "rank_profiles.json"
 
 
-def load_rank_profiles(path: str | Path = RANK_PROFILES_FILE) -> dict[str, Any]:
-    source = Path(path)
+def load_rank_profiles(path: str | Path | None = None) -> dict[str, Any]:
+    source = Path(path) if path is not None else RANK_PROFILES_FILE
     if not source.is_file():
         raise FileNotFoundError(f"Rank profile configuration not found: {source}")
 
