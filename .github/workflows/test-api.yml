@@ -10,6 +10,7 @@ on:
       - main
       - feature/api-foundation
       - feature/global-player-index
+      - feature/configurable-tournament-ranks
 
 permissions:
   contents: read
