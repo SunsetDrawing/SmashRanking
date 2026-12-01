@@ -3,8 +3,16 @@ name: Start.gg player index pilot
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: "Périmètre géographique de la collecte"
+        required: true
+        default: global
+        type: choice
+        options:
+          - global
+          - france
       max_tournaments:
-        description: "Nombre maximum de tournois à indexer (500 pour le prochain échantillon)"
+        description: "Nombre maximum de tournois à indexer"
         required: true
         default: 500
         type: number
@@ -52,8 +60,14 @@ jobs:
             exit 1
           fi
           set -o pipefail
+          if [ "${{ inputs.scope }}" = "france" ]; then
+            COUNTRY_ARGS="--country-code FR"
+          else
+            COUNTRY_ARGS=""
+          fi
           python -m collectors.player_index \
             --max-tournaments "${{ inputs.max_tournaments }}" \
+            $COUNTRY_ARGS \
             --db data/index/smashranking_players.sqlite3 | tee player-index-report.txt
 
       - name: Export public player search index

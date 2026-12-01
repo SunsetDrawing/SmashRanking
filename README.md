@@ -143,3 +143,17 @@ Le prototype héberge une interface de modération locale à [prototype/review.h
 5. Exporter régulièrement le JSON ou le CSV de décisions pour conserver et réimporter le travail.
 
 Les décisions sont stockées dans le navigateur courant via `localStorage`. Elles ne sont pas synchronisées avec le serveur ni entre appareils. L'interface ne modifie ni la base SQLite, ni les données brutes, ni le moteur de scoring. Une décision « Valider Singles » constitue une validation de modération enregistrée, pas encore une intégration automatique au classement.
+
+
+
+## Collecte géographique prioritaire : France
+
+Le collecteur peut limiter la découverte des tournois au pays indiqué par Start.gg, sans changer l'identité des joueurs ni le moteur de scoring. Le filtre utilise le champ officiel `countryCode` du filtre de tournois Start.gg (code ISO à deux lettres). Exemple pour la France :
+
+```bash
+python -m collectors.player_index --country-code FR --max-tournaments 500
+```
+
+Le pays stocké décrit **le tournoi**, pas la nationalité des participants. Les joueurs restent dédupliqués par leur `Player.id` Start.gg : un même joueur rencontré dans un tournoi français et un tournoi étranger reste une seule identité. Le mode global reste disponible sans `--country-code`.
+
+Dans GitHub Actions, le workflow manuel **Start.gg player index pilot** propose désormais le périmètre `global` ou `france`. Les deux modes alimentent la même base SQLite persistante ; lancer la collecte France enrichit donc l'index existant au lieu de remplacer l'index international. La limite `max_tournaments` reste un plafond de découverte, pas une promesse d'exhaustivité. Les tournois non publiés sur Start.gg ou dont le pays est absent/inexact ne seront pas couverts par le filtre.
