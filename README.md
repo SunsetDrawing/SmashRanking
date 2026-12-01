@@ -130,3 +130,16 @@ python -m analysis.event_qualification --db data/index/smashranking_players.sqli
 Elle génère `event-qualification-review.json` et `event-qualification-review.csv`. Les événements dont le nom indique clairement un format autre que Singles sont marqués comme candidats à l'exclusion d'un classement Singles ; les noms évoquant Singles restent des candidats à vérifier ; les noms ambigus et les tournois signalés sont envoyés en revue manuelle.
 
 **Aucune ligne n'est automatiquement approuvée pour le classement.** Les noms d'événements ne prouvent pas à eux seuls le format réel, et les indicateurs de durée/annulation sont des alertes, pas des verdicts. Lorsque Start.gg fournit `entrantSizeMin`, la revue utilise cette donnée officielle : `1` indique un entrant composé d'un participant, une valeur supérieure à `1` indique un entrant en équipe. Si la valeur est absente, la classification retombe sur les noms et reste heuristique. Si la métadonnée contredit un nom explicitement associé à Doubles, l'événement est envoyé en revue manuelle. Les événements Squad Strike, Redemption, Amateur, Ladder et listes d'attente restent dans une catégorie de revue spécifique : `entrantSizeMin = 1` ne suffit pas à les rendre éligibles à un classement Singles. La détection de Doubles exige désormais un marqueur explicite (`Doubles`, `Duos`, `2v2`, etc.) ; « Double Elimination » décrit un format de bracket et n'est pas interprété comme du Doubles. Les alertes de durée supérieure à 14 jours restent des avertissements et ne masquent pas le format. Même avec cette métadonnée, aucun événement n'est automatiquement approuvé pour le classement. Voir la [documentation Start.gg sur le comptage des entrants](https://developer.start.gg/docs/examples/queries/count-entrants-by-event/). Cette étape ne modifie ni les données brutes ni le moteur de scoring.
+
+
+## Interface de validation des événements
+
+Le prototype héberge une interface de modération locale à [prototype/review.html](prototype/review.html), publiée avec GitHub Pages. Pour l'utiliser :
+
+1. Générer le rapport de revue avec `python -m analysis.event_qualification --db data/index/smashranking_players.sqlite3 --output-dir exports/event-qualification-review`.
+2. Ouvrir la page **Validation des événements** depuis le prototype.
+3. Importer `event-qualification-review.csv` ou `event-qualification-review.json`.
+4. Filtrer les événements, consulter les métadonnées et consigner une décision : à examiner, valider Singles, exclure ou revue complémentaire.
+5. Exporter régulièrement le JSON ou le CSV de décisions pour conserver et réimporter le travail.
+
+Les décisions sont stockées dans le navigateur courant via `localStorage`. Elles ne sont pas synchronisées avec le serveur ni entre appareils. L'interface ne modifie ni la base SQLite, ni les données brutes, ni le moteur de scoring. Une décision « Valider Singles » constitue une validation de modération enregistrée, pas encore une intégration automatique au classement.
