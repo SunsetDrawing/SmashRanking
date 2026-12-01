@@ -1,0 +1,98 @@
+name: Supermajor verified-player pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mode d’exécution"
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - collect
+      startgg_player_id:
+        description: "Identifiant joueur Start.gg"
+        required: true
+        default: "2168458"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supermajor-verified-player-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Restore persistent Start.gg SQLite index
+        uses: actions/cache/restore@v4
+        with:
+          path: data/index/smashranking_players.sqlite3
+          key: smashranking-player-index-v1-${{ github.run_id }}
+          restore-keys: |
+            smashranking-player-index-v1-
+      - name: Validate local index and verified identity
+        run: |
+          if [ ! -s data/index/smashranking_players.sqlite3 ]; then
+            echo "Start.gg SQLite index unavailable. Run the Start.gg player index pilot first." >&2
+            exit 1
+          fi
+          python -m collectors.supermajor_index \
+            --db data/index/smashranking_players.sqlite3 \
+            --player-id "${{ inputs.startgg_player_id }}" \
+            --dry-run | tee supermajor-pilot-report.txt
+      - name: Collect Supermajor matches
+        if: inputs.mode == 'collect'
+        env:
+          SUPERMAJOR_API_KEY: ${{ secrets.SUPERMAJOR_API_KEY }}
+          SUPERMAJOR_AUTHORIZATION: ${{ secrets.SUPERMAJOR_AUTHORIZATION }}
+          SUPERMAJOR_ORIGIN: ${{ secrets.SUPERMAJOR_ORIGIN }}
+          SUPERMAJOR_REFERER: ${{ secrets.SUPERMAJOR_REFERER }}
+        run: |
+          for name in SUPERMAJOR_API_KEY SUPERMAJOR_AUTHORIZATION SUPERMAJOR_ORIGIN SUPERMAJOR_REFERER; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+          python -m collectors.supermajor_index \
+            --db data/index/smashranking_players.sqlite3 \
+            --player-id "${{ inputs.startgg_player_id }}" | tee -a supermajor-pilot-report.txt
+      - name: Publish pilot summary
+        if: always()
+        run: |
+          if [ -f supermajor-pilot-report.txt ]; then
+            {
+              echo "## Supermajor verified-player pilot"
+              echo
+              echo "Mode: ${{ inputs.mode }}"
+              echo
+              echo '```text'
+              cat supermajor-pilot-report.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload pilot data and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smashranking-supermajor-pilot
+          path: |
+            data/supermajor/
+            supermajor-pilot-report.txt
+          if-no-files-found: warn
+          retention-days: 14
