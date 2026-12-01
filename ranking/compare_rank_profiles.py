@@ -152,6 +152,7 @@ def compare_rank_profiles(
     destination.mkdir(parents=True, exist_ok=True)
     json_path = destination / f"rank_profile_comparison_{year}.json"
     csv_path = destination / f"rank_profile_comparison_{year}.csv"
+    report["output"] = {"json": str(json_path), "csv": str(csv_path)}
     json_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
