@@ -58,15 +58,15 @@ def test_power_ranking_rejects_duplicate_tags():
 
 def test_power_ranking_reports_missing_archives(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    import config.paths
+    import api.archive_store
 
     monkeypatch.setattr(
-        config.paths,
-        "get_player_paths",
-        lambda tag, year: SimpleNamespace(
-            event_entrants=tmp_path / f"{tag}-startgg.json",
-            supermajor=tmp_path / f"{tag}-supermajor.json",
-        ),
+        api.archive_store,
+        "sync_player_archives",
+        lambda tag, year: [
+            f"data/players/{tag}/raw/event_entrants_{year}.json",
+            f"data/players/{tag}/raw/supermajor_{year}.json",
+        ],
     )
     response = client.post(
         "/api/power-rankings/calculate",
