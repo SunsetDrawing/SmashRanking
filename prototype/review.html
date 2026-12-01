@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10151c">
+<title>SmashRanking — Validation des événements</title>
+<style>
+:root{color-scheme:dark;--bg:#10151c;--panel:#1a222d;--line:#344252;--muted:#9aa9b9;--text:#f4f7fb;--cyan:#62e6dc;--green:#83d9a8;--amber:#f2bd78;--red:#f08d8d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -15%,#24404a 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:24px clamp(16px,4vw,48px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px;background:#121820}
+.brand{font-weight:900;letter-spacing:.1em}.brand small{display:block;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.16em}.brand span{color:var(--cyan)}
+main{max-width:1440px;margin:auto;padding:30px clamp(14px,3vw,40px) 60px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.18em;font-weight:850}h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:8px 0 10px;letter-spacing:-.04em}.intro{color:var(--muted);max-width:850px;margin:0 0 24px}
+.toolbar,.filters,.stats{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.toolbar{padding:15px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
+button,.filebtn,select,input{font:inherit}button,.filebtn{border:1px solid #536576;border-radius:9px;padding:9px 13px;background:#25323e;color:var(--text);cursor:pointer;font-weight:700}button.primary,.filebtn.primary{background:var(--cyan);color:#102022;border-color:var(--cyan)}button:hover,.filebtn:hover{border-color:var(--cyan)}button:disabled{opacity:.45;cursor:not-allowed}input[type=search],select{background:#121a23;color:var(--text);border:1px solid #405363;border-radius:9px;padding:10px;min-width:170px}input[type=search]{flex:1;min-width:220px}.filebtn input{display:none}
+.hint{font-size:12px;color:var(--muted);flex:1 1 100%}.warning{padding:12px 14px;border:1px solid #66502f;background:#2c251d;border-radius:10px;color:#e8c99e;font-size:12px;margin:14px 0 18px}.warning strong{color:#ffdaa9}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0}.stat{padding:15px 17px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(130deg,#1d2732,#171e27)}.stat b{display:block;font-size:25px}.stat span{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.filters{margin:16px 0}.filters label{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px}.filters select{min-width:150px;padding:8px}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:13px;background:#151d26}table{width:100%;border-collapse:collapse;min-width:1050px}th{text-align:left;color:#91a1b1;font-size:10px;letter-spacing:.12em;text-transform:uppercase;background:#1b2631;position:sticky;top:0;padding:12px}td{padding:12px;border-top:1px solid #2b3947;vertical-align:top}tbody tr:hover{background:#1b2832}.eventname{font-weight:800;max-width:310px}.sub{color:var(--muted);font-size:11px;margin-top:3px}.tag{display:inline-block;border:1px solid #465767;border-radius:30px;padding:3px 7px;font-size:10px;white-space:nowrap}.tag.good{color:var(--green);border-color:#37664f}.tag.warn{color:var(--amber);border-color:#705832}.tag.bad{color:var(--red);border-color:#754444}.decision{min-width:190px;max-width:210px}.decision select{width:100%;min-width:0;font-size:12px;padding:8px}.note{width:100%;min-width:170px;margin-top:7px;font-size:11px}.reason{max-width:280px;color:#c1ccd7;font-size:12px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.footerbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:12px}.empty{padding:35px;text-align:center;color:var(--muted)}.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}.statusline{font-size:12px;color:var(--muted);margin:10px 0}.danger{color:var(--red)}a{color:var(--cyan)}
+@media(max-width:700px){header{align-items:flex-start}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar>*{width:100%}.toolbar input{min-width:100%}.footerbar{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><div class="brand">SMASH<span>RANKING</span><small>EVENT REVIEW WORKBENCH</small></div><a href="./index.html">← Retour au prototype</a></header>
+<main>
+<div class="eyebrow">QUALITÉ DES DONNÉES · MODÉRATION</div>
+<h1>Validation des événements</h1>
+<p class="intro">Examine les événements issus de l'index Start.gg, vérifie leur format et consigne une décision humaine. Les recommandations automatiques sont des aides à la revue, jamais des validations définitives.</p>
+<section class="toolbar" aria-label="Importer et exporter">
+<label class="filebtn primary">Importer CSV / JSON<input id="fileInput" type="file" accept=".csv,.json,text/csv,application/json"></label>
+<button id="exportJson" disabled>Exporter décisions JSON</button>
+<button id="exportCsv" disabled>Exporter CSV complet</button>
+<button id="clearDecisions" disabled>Effacer mes décisions</button>
+<span class="hint">Fichier attendu : event-qualification-review.csv ou event-qualification-review.json, généré par <code>python -m analysis.event_qualification</code>.</span>
+</section>
+<div class="warning"><strong>Important :</strong> les décisions sont enregistrées localement dans ce navigateur. Elles ne sont pas envoyées au serveur et ne sont pas partagées entre appareils. Exporte régulièrement le fichier JSON pour conserver une sauvegarde.</div>
+<section class="stats" aria-label="Statistiques">
+<div class="stat"><b id="totalCount">—</b><span>Événements importés</span></div>
+<div class="stat"><b id="pendingCount">—</b><span>À examiner</span></div>
+<div class="stat"><b id="approvedCount">—</b><span>Validés manuellement</span></div>
+<div class="stat"><b id="excludedCount">—</b><span>Exclus manuellement</span></div>
+</section>
+<div class="filters">
+<input id="search" type="search" placeholder="Rechercher un événement, tournoi ou ID…" aria-label="Rechercher">
+<label>Recommandation <select id="recommendation"><option value="">Toutes</option></select></label>
+<label>Décision <select id="decisionFilter"><option value="">Toutes</option><option value="pending">À examiner</option><option value="approved_singles">Validé Singles</option><option value="excluded">Exclu</option><option value="needs_review">Revue complémentaire</option></select></label>
+<label>Preuve <select id="evidence"><option value="">Toutes</option><option value="startgg">Start.gg</option><option value="event_name_heuristic">Nom uniquement</option></select></label>
+</div>
+<div class="statusline" id="status" role="status" aria-live="polite">Aucun fichier chargé. Importe le rapport de qualification pour commencer.</div>
+<div class="tablewrap"><table><thead><tr><th>Événement / tournoi</th><th>Format détecté</th><th>Entrants</th><th>Participations</th><th>Motif de revue</th><th>Décision humaine</th></tr></thead><tbody id="rows"><tr><td colspan="6"><div class="empty"><b>Aucune donnée chargée</b>Importe le rapport CSV ou JSON produit par SmashRanking.</div></td></tr></tbody></table></div>
+<div class="footerbar"><span id="shown">0 événement affiché</span><div><button id="prev" disabled>← Précédent</button> <span id="page">Page 0 / 0</span> <button id="next" disabled>Suivant →</button></div></div>
+</main>
+<script>
+const STORAGE_KEY = "smashranking.event-review.decisions.v1";
+const PAGE_SIZE = 50;
+let events = [];
+let decisions = {};
+let page = 0;
+const $ = id => document.getElementById(id);
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function loadDecisions(){try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");decisions=v&&typeof v==="object"?v:{};}catch{decisions={};}}
+function saveDecisions(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(decisions));}catch{$("status").textContent="Impossible d'enregistrer localement : stockage du navigateur indisponible.";}}
+function csvParse(text){
+ const out=[];let row=[],cell="",quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(c==='"'){quoted=false;}else{cell+=c;}}else if(c==='"'){quoted=true;}else if(c===","){row.push(cell);cell="";}else if(c==="\n"){row.push(cell);out.push(row);row=[];cell="";}else if(c!=="\r"){cell+=c;}}
+ row.push(cell);if(row.some(x=>x!==""))out.push(row);if(!out.length)return [];
+ const headers=out.shift().map(x=>x.trim().replace(/^\uFEFF/,""));
+ return out.map(cells=>Object.fromEntries(headers.map((h,i)=>[h,cells[i]??""])));
+}
+function normalize(row){
+ const eventId=String(row.event_id??row.id??"").trim();
+ if(!eventId)return null;
+ return {event_id:eventId,event_name:row.event_name??"",tournament_id:row.tournament_id??"",tournament_name:row.tournament_name??"",appearances:Number(row.appearances)||0,num_entrants:row.num_entrants??"",entrant_size_min:row.entrant_size_min??"",format_label:row.format_label??"unknown",review_disposition:row.review_disposition??row.recommendation??"review_unknown_format",entrant_size_evidence:row.entrant_size_evidence??"",review_reason:row.review_reason??row.reason??"",tournament_flags:row.tournament_flags??"",ranking_approved:row.ranking_approved??"no"};
+}
+function currentDecision(e){return decisions[e.event_id]?.decision||"pending";}
+function counts(){const c={pending:0,approved_singles:0,excluded:0,needs_review:0};events.forEach(e=>c[currentDecision(e)]++);return c;}
+function updateStats(){const c=counts();$("totalCount").textContent=events.length.toLocaleString("fr-FR");$("pendingCount").textContent=c.pending.toLocaleString("fr-FR");$("approvedCount").textContent=c.approved_singles.toLocaleString("fr-FR");$("excludedCount").textContent=c.excluded.toLocaleString("fr-FR");}
+function labelDisposition(v){return ({review_singles_candidate:"Candidat Singles",exclude_non_singles_candidate:"Candidat non-Singles",review_format_conflict:"Conflit de format",review_special_bracket:"Format particulier",review_unknown_format:"Format inconnu",review_tournament:"Tournoi à vérifier"})[v]||v;}
+function visibleEvents(){const q=$("search").value.trim().toLocaleLowerCase("fr");const rec=$("recommendation").value;const dec=$("decisionFilter").value;const ev=$("evidence").value;return events.filter(e=>(!q||[e.event_id,e.event_name,e.tournament_name,e.tournament_id].join(" ").toLocaleLowerCase("fr").includes(q))&&(!rec||e.review_disposition===rec)&&(!dec||currentDecision(e)===dec)&&(!ev||e.entrant_size_evidence===ev));}
+function render(){
+ updateStats();const list=visibleEvents();const pages=Math.ceil(list.length/PAGE_SIZE);page=Math.max(0,Math.min(page,Math.max(0,pages-1)));const slice=list.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
+ $("rows").innerHTML=slice.length?slice.map(e=>{const d=decisions[e.event_id]||{};const val=d.decision||"pending";const entrant=e.entrant_size_min===""?"—":e.entrant_size_min;const num=e.num_entrants===""?"—":e.num_entrants;const flags=e.tournament_flags?'<div class="sub danger">'+esc(e.tournament_flags)+'</div>':"";return '<tr><td><div class="eventname">'+esc(e.event_name||"(sans nom)")+'</div><div class="sub">'+esc(e.tournament_name)+' · ID '+esc(e.event_id)+'</div>'+flags+'</td><td><span class="tag">'+esc(e.format_label)+'</span><div class="sub">'+esc(labelDisposition(e.review_disposition))+'</div></td><td class="num">'+esc(entrant)+' / '+esc(num)+'<div class="sub">'+(e.entrant_size_evidence==="startgg"?"Métadonnée Start.gg":"Heuristique du nom")+'</div></td><td class="num">'+e.appearances.toLocaleString("fr-FR")+'</td><td class="reason">'+esc(e.review_reason)+'</td><td class="decision"><select data-decision="'+esc(e.event_id)+'" aria-label="Décision pour '+esc(e.event_name)+'"><option value="pending" '+(val==="pending"?"selected":"")+'>À examiner</option><option value="approved_singles" '+(val==="approved_singles"?"selected":"")+'>Valider Singles</option><option value="excluded" '+(val==="excluded"?"selected":"")+'>Exclure</option><option value="needs_review" '+(val==="needs_review"?"selected":"")+'>Revue complémentaire</option></select><input class="note" data-note="'+esc(e.event_id)+'" aria-label="Note de modération" placeholder="Note facultative…" value="'+esc(d.note||"")+'"></td></tr>';}).join(""):'<tr><td colspan="6"><div class="empty"><b>Aucun résultat</b>Modifie les filtres ou importe un autre rapport.</div></td></tr>';
+ $("shown").textContent=list.length.toLocaleString("fr-FR")+" événement(s) correspondant(s)";$("page").textContent="Page "+(pages?page+1:0)+" / "+pages;$("prev").disabled=page===0;$("next").disabled=page>=pages-1;
+ const has=events.length>0;["exportJson","exportCsv","clearDecisions"].forEach(id=>$(id).disabled=!has);
+}
+function importData(data){
+ let list=Array.isArray(data)?data:(Array.isArray(data.events)?data.events:null);
+ if(!list)throw new Error("Le fichier ne contient pas de liste d'événements reconnue.");
+ const normalized=list.map(normalize).filter(Boolean);if(!normalized.length)throw new Error("Aucun événement exploitable : vérifie le fichier importé.");
+ events=normalized;page=0;const options=[...new Set(events.map(e=>e.review_disposition))].sort();$("recommendation").innerHTML='<option value="">Toutes</option>'+options.map(v=>'<option value="'+esc(v)+'">'+esc(labelDisposition(v))+'</option>').join("");
+ $("status").textContent=events.length.toLocaleString("fr-FR")+" événements importés. Les décisions déjà enregistrées localement sont conservées pour les mêmes identifiants.";render();
+}
+$("fileInput").addEventListener("change",async ev=>{const file=ev.target.files[0];if(!file)return;try{const text=await file.text();const data=file.name.toLowerCase().endsWith(".json")?JSON.parse(text):csvParse(text);importData(data);}catch(err){$("status").textContent="Import impossible : "+err.message;}ev.target.value="";});
+$("rows").addEventListener("change",ev=>{const id=ev.target.dataset.decision;if(id){decisions[id]={...(decisions[id]||{}),decision:ev.target.value,updated_at:new Date().toISOString()};saveDecisions();render();}});
+$("rows").addEventListener("change",ev=>{const id=ev.target.dataset.note;if(id){decisions[id]={...(decisions[id]||{}),decision:decisions[id]?.decision||"pending",note:ev.target.value,updated_at:new Date().toISOString()};saveDecisions();}});
+$("rows").addEventListener("keydown",ev=>{if(ev.key==="Enter"&&ev.target.dataset.note)ev.target.blur();});
+["search","recommendation","decisionFilter","evidence"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",()=>{page=0;render();}));
+$("prev").addEventListener("click",()=>{page--;render();});$("next").addEventListener("click",()=>{page++;render();});
+function download(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+$("exportJson").addEventListener("click",()=>download("smashranking-event-decisions.json",JSON.stringify({exported_at:new Date().toISOString(),source_event_count:events.length,events:events.map(e=>({...e,moderation:decisions[e.event_id]||{decision:"pending",note:""}}))},null,2),"application/json"));
+$("exportCsv").addEventListener("click",()=>{const fields=["event_id","event_name","tournament_id","tournament_name","appearances","num_entrants","entrant_size_min","format_label","review_disposition","entrant_size_evidence","review_reason","tournament_flags","manual_decision","moderation_note"];const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[fields.join(","),...events.map(e=>[...fields.slice(0,12).map(k=>e[k]),currentDecision(e),decisions[e.event_id]?.note||""].map(quote).join(","))];download("smashranking-event-decisions.csv",lines.join("\r\n"),"text/csv;charset=utf-8");});
+$("clearDecisions").addEventListener("click",()=>{if(!confirm("Effacer toutes les décisions enregistrées dans ce navigateur ?"))return;decisions={};saveDecisions();render();});
+loadDecisions();render();
+</script>
+</body></html>
