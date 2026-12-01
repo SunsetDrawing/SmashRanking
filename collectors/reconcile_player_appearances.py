@@ -1,6 +1,7 @@
 """Reconcile user.events collection with appearances in the persistent player index."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from datetime import datetime, timezone
