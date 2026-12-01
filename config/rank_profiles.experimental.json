@@ -3,7 +3,17 @@
   "profiles": {
     "legacy": {
       "description": "Historical SmashRanking scoring profile. Only C and D ranks receive multipliers.",
-      "recognized_ranks": ["D", "C", "B", "B+", "A", "A+", "S", "S+"],
+      "recognized_ranks": [
+        "D",
+        "C",
+        "B",
+        "B+",
+        "A",
+        "A+",
+        "S",
+        "S+",
+        "SP"
+      ],
       "multipliers": {
         "D": 1.25,
         "C": 1.5
@@ -12,13 +22,23 @@
     },
     "progressive_v1": {
       "description": "Experimental progressive tournament-rank scale. Not active by default.",
-      "recognized_ranks": ["D", "C", "B", "B+", "A", "A+", "S", "S+"],
+      "recognized_ranks": [
+        "D",
+        "C",
+        "B",
+        "B+",
+        "A",
+        "A+",
+        "S",
+        "S+",
+        "SP"
+      ],
       "multipliers": {
         "D": 1.25,
         "C": 1.5,
         "B": 1.65,
         "B+": 1.8,
-        "A": 2.0,
+        "A": 2,
         "A+": 2.2,
         "S": 2.4,
         "S+": 2.6
