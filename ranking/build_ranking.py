@@ -519,11 +519,13 @@ def build_ranking(
     # FIN
     # ========================================================
 
-    print("\nFichiers générés :")
-    print(RANKING_CSV_FILE)
-    print(RANKING_JSON_FILE)
+    if export:
+        print("\nFichiers générés :")
+        print(ranking_csv_file)
+        print(ranking_json_file)
 
     print("\nTraitement terminé.")
+    return final_results
 
 
 if __name__ == "__main__":
