@@ -29,9 +29,10 @@ def qualify_event_for_review(
     """Return a review disposition, never a final ranking-eligibility decision."""
     format_label = classify_event(event_name)
     flags = tournament_flags(tournament_name, start_at, end_at)
-    if flags:
+    critical_flags = {"cancellation_name", "missing_date", "end_before_start"}
+    if critical_flags.intersection(flags):
         disposition = "review_tournament"
-        reason = "Tournament metadata/name requires review"
+        reason = "Cancellation or unreliable tournament dates require review"
     elif format_label in NON_SINGLES_LABELS:
         disposition = "exclude_non_singles_candidate"
         reason = f"Event name indicates {format_label.replace('_', ' ')}"
@@ -41,6 +42,9 @@ def qualify_event_for_review(
     else:
         disposition = "review_unknown_format"
         reason = "Event name does not establish a reliable format"
+
+    if "duration_over_14_days" in flags:
+        reason += "; tournament spans over 14 days and may be a series/container"
     return {
         "format_label": format_label,
         "review_disposition": disposition,
