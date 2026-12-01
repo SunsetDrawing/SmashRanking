@@ -171,7 +171,7 @@ class FakeIndexClient:
     def __init__(self, player_ids):
         self.player_ids = list(player_ids)
 
-    def iter_tournaments(self, per_page, max_tournaments):
+    def iter_tournaments(self, per_page, max_tournaments, country_code=None):
         yield {
             "id": 1,
             "name": "Test tournament",
