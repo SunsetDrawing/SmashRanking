@@ -8,6 +8,7 @@ from collectors.player_index import (
     StartGGError,
     collect_index,
     open_database,
+    prune_non_past_tournaments,
     upsert_participant,
     upsert_tournament,
 )
@@ -60,6 +61,8 @@ def test_tournament_query_is_game_scoped_and_paginated():
         "page": 1, "perPage": 25, "videogameId": "1386"
     }
     assert "videogameIds" in session.calls[0]["query"]
+    assert "past: true" in session.calls[0]["query"]
+    assert 'sortBy: "endAt desc"' in session.calls[0]["query"]
 
 
 def test_event_participants_are_paginated_and_include_player_identity():
@@ -171,6 +174,7 @@ class FakeIndexClient:
             "id": 1,
             "name": "Test tournament",
             "startAt": 1793404800,
+            "endAt": 1793404800,
             "events": [{"id": 99, "name": "Ultimate Singles"}],
         }
 
@@ -206,4 +210,33 @@ def test_collection_reports_new_players_existing_appearances_and_coverage(tmp_pa
     assert second.previously_known_appearances == 1
     assert second.linked_players_seen == 2
 
+    db.close()
+
+
+def test_prune_removes_future_tournaments_events_and_orphaned_players(tmp_path):
+    db = open_database(tmp_path / "players.sqlite3")
+    upsert_tournament(db, {
+        "id": 1,
+        "name": "Future test event",
+        "startAt": 2147483647,
+        "endAt": 2147483647,
+        "events": [{"id": 99, "name": "Ultimate Singles"}],
+    })
+    upsert_participant(db, "99", {
+        "entrant": {"id": 1001},
+        "participant": {
+            "id": 2001,
+            "gamerTag": "FuturePlayer",
+            "player": {"id": 3001, "gamerTag": "FuturePlayer"},
+        },
+    })
+    db.commit()
+
+    removed = prune_non_past_tournaments(db, 1798761600)
+
+    assert removed == 1
+    assert db.execute("SELECT COUNT(*) FROM tournaments").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM player_appearances").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 0
     db.close()

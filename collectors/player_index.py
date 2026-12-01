@@ -29,8 +29,8 @@ query IndexUltimateTournaments($page: Int!, $perPage: Int!, $videogameId: ID!) {
   tournaments(query: {
     page: $page
     perPage: $perPage
-    sortBy: "startAt desc"
-    filter: { videogameIds: [$videogameId] }
+    sortBy: "endAt desc"
+    filter: { past: true, videogameIds: [$videogameId] }
   }) {
     pageInfo { total totalPages page perPage }
     nodes {
@@ -96,6 +96,7 @@ class CollectionStats:
     previously_known_appearances: int
     coverage_start: str | None
     coverage_end: str | None
+    invalid_tournaments_pruned: int
 
 
 class StartGGClient:
@@ -392,6 +393,56 @@ def upsert_participant(
     return True, False
 
 
+def prune_non_past_tournaments(db: sqlite3.Connection, now_timestamp: int) -> int:
+    """Remove cached tournaments that are future-dated or lack reliable dates.
+
+    Their event appearances and now-orphaned players are removed as well, so
+    a previous upcoming-tournament scan cannot contaminate the historical index.
+    """
+    invalid_rows = db.execute("""
+      SELECT tournament_id FROM tournaments
+      WHERE start_at IS NULL OR end_at IS NULL
+         OR start_at > ? OR end_at > ?
+    """, (now_timestamp, now_timestamp)).fetchall()
+    tournament_ids = [row[0] for row in invalid_rows]
+    if not tournament_ids:
+        return 0
+
+    placeholders = ",".join("?" for _ in tournament_ids)
+    event_rows = db.execute(
+        f"SELECT event_id FROM events WHERE tournament_id IN ({placeholders})",
+        tournament_ids,
+    ).fetchall()
+    event_ids = [row[0] for row in event_rows]
+    if event_ids:
+        event_placeholders = ",".join("?" for _ in event_ids)
+        db.execute(
+            f"DELETE FROM player_appearances WHERE event_id IN ({event_placeholders})",
+            event_ids,
+        )
+        db.execute(
+            f"DELETE FROM unresolved_participants WHERE event_id IN ({event_placeholders})",
+            event_ids,
+        )
+        db.execute(
+            f"DELETE FROM events WHERE event_id IN ({event_placeholders})",
+            event_ids,
+        )
+    db.execute(
+        f"DELETE FROM tournaments WHERE tournament_id IN ({placeholders})",
+        tournament_ids,
+    )
+    db.execute("""
+      DELETE FROM players
+      WHERE NOT EXISTS (
+        SELECT 1 FROM player_appearances
+        WHERE player_appearances.player_id = players.player_id
+      )
+    """)
+    db.commit()
+    return len(tournament_ids)
+
+
 def collect_index(
     client: StartGGClient,
     db: sqlite3.Connection,
@@ -401,6 +452,8 @@ def collect_index(
     tournaments_seen = events_seen = entrant_pages = 0
     participants_seen = linked_players_seen = unresolved = 0
     previously_known_appearances = 0
+    now_timestamp = int(datetime.now(timezone.utc).timestamp())
+    invalid_tournaments_pruned = prune_non_past_tournaments(db, now_timestamp)
     players_before = {
         row[0] for row in db.execute("SELECT player_id FROM players")
     }
@@ -409,6 +462,14 @@ def collect_index(
     for tournament in client.iter_tournaments(
         per_page=per_page, max_tournaments=max_tournaments
     ):
+        start_at = tournament.get("startAt")
+        end_at = tournament.get("endAt")
+        # Require both dates and reject anything not fully finished. The API's
+        # past:true filter is the primary selector; this is a defensive guard.
+        if start_at is None or end_at is None:
+            continue
+        if int(start_at) > now_timestamp or int(end_at) > now_timestamp:
+            continue
         tournaments_seen += 1
         upsert_tournament(db, tournament)
         db.commit()
@@ -460,6 +521,7 @@ def collect_index(
         previously_known_appearances=previously_known_appearances,
         coverage_start=format_timestamp(coverage[0]),
         coverage_end=format_timestamp(coverage[1]),
+        invalid_tournaments_pruned=invalid_tournaments_pruned,
     )
 
 
@@ -492,7 +554,8 @@ def main(argv: list[str] | None = None) -> int:
         db.close()
 
     print("Start.gg player index collection complete")
-    print(f"Tournaments: {stats.tournaments_seen}")
+    print(f"Completed tournaments indexed: {stats.tournaments_seen}")
+    print(f"Invalid/future tournaments pruned from cache: {stats.invalid_tournaments_pruned}")
     print(f"Ultimate events: {stats.events_seen}")
     print(f"Participants: {stats.participants_seen}")
     print(f"Linked participant appearances: {stats.linked_players_seen}")
