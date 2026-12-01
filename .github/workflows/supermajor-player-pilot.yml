@@ -55,6 +55,34 @@ jobs:
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ inputs.startgg_player_id }}" \
             --dry-run | tee supermajor-pilot-report.txt
+      - name: Collect player Start.gg event registrations
+        if: inputs.mode == 'collect'
+        env:
+          STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
+          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
+        run: |
+          if [ -z "$STARTGG_TOKEN" ]; then
+            echo "Missing repository Actions secret: STARTGG_TOKEN" >&2
+            exit 1
+          fi
+          python - <<'PY' | tee -a supermajor-pilot-report.txt
+          import os
+          from config.players import load_players
+          from config.settings import RANKING_YEAR
+          from config.paths import get_player_paths
+          from collectors.event_entrants import collect_event_entrants, promote_player_candidate
+
+          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
+          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
+          if len(players) != 1:
+              raise SystemExit(f"Expected exactly one configured player for ID {player_id}; found {len(players)}")
+          player = players[0]
+          records = collect_event_entrants(player=player, year=RANKING_YEAR)
+          paths = get_player_paths(player.tag, RANKING_YEAR)
+          promote_player_candidate(player, year=RANKING_YEAR, confirm=True)
+          print(f"Start.gg events saved: {len(records)}")
+          print(f"Start.gg archive: {paths.event_entrants}")
+          PY
       - name: Collect Supermajor matches
         if: inputs.mode == 'collect'
         env:
@@ -74,10 +102,34 @@ jobs:
             --player-id "${{ inputs.startgg_player_id }}" | tee -a supermajor-pilot-report.txt
       - name: Normalize Supermajor export for ranking
         if: inputs.mode == 'collect'
+        env:
+          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
         run: |
           python -m collectors.supermajor_normalize \
             --input "data/supermajor/${{ inputs.startgg_player_id }}.json" \
             --output "data/processed/supermajor/${{ inputs.startgg_player_id }}.json" | tee -a supermajor-pilot-report.txt
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from config.players import load_players
+          from config.paths import get_player_paths
+          from config.settings import RANKING_YEAR
+
+          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
+          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
+          if len(players) != 1:
+              raise SystemExit(f"Expected exactly one configured player for ID {player_id}")
+          player = players[0]
+          source = Path("data/processed/supermajor") / f"{player_id}.json"
+          destination = get_player_paths(player.tag, RANKING_YEAR).supermajor
+          payload = json.loads(source.read_text(encoding="utf-8"))
+          if not isinstance(payload, list):
+              raise SystemExit("Normalized Supermajor export must be a JSON list")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Ranking-ready Supermajor archive: {destination} ({len(payload)} events)")
+          PY
       - name: Publish pilot summary
         if: always()
         run: |
@@ -87,9 +139,9 @@ jobs:
               echo
               echo "Mode: ${{ inputs.mode }}"
               echo
-              echo '```text'
+              echo 'text'
               cat supermajor-pilot-report.txt
-              echo '```'
+              echo
             } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload pilot data and report
@@ -98,6 +150,7 @@ jobs:
         with:
           name: smashranking-supermajor-pilot
           path: |
+            data/players/
             data/supermajor/
             data/processed/supermajor/
             supermajor-pilot-report.txt
