@@ -1,0 +1,141 @@
+import json
+import sqlite3
+
+import pytest
+
+from collectors.supermajor_index import (
+    SupermajorLinkError,
+    collect_linked_player,
+    find_player_events,
+    load_verified_links,
+)
+
+
+def test_load_verified_links_ignores_candidates_and_rejected(tmp_path):
+    source = tmp_path / "links.json"
+    source.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "10", "supermajor_player_id": "S10", "status": "verified"},
+            {"startgg_player_id": "11", "supermajor_player_id": "S11", "status": "candidate"},
+            {"startgg_player_id": "12", "supermajor_player_id": "S12", "status": "rejected"},
+        ],
+    }), encoding="utf-8")
+
+    assert load_verified_links(source) == {"10": "S10"}
+
+
+def test_load_verified_links_rejects_duplicate_supermajor_identity(tmp_path):
+    source = tmp_path / "links.json"
+    source.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "10", "supermajor_player_id": "SAME", "status": "verified"},
+            {"startgg_player_id": "11", "supermajor_player_id": "SAME", "status": "verified"},
+        ],
+    }), encoding="utf-8")
+
+    with pytest.raises(SupermajorLinkError, match="assigned more than once"):
+        load_verified_links(source)
+
+
+def test_find_player_events_only_returns_mapped_events():
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO tournaments VALUES ('1', 'Tournament A', 100);
+        INSERT INTO events VALUES ('101', '1', 'Singles');
+        INSERT INTO events VALUES ('102', '1', 'Doubles');
+        INSERT INTO player_appearances VALUES ('10', '101');
+        INSERT INTO player_appearances VALUES ('10', '102');
+    """)
+
+    events = find_player_events(db, "10", {"101": "S101"})
+    assert events == [{
+        "eventId": "101",
+        "event": "Singles",
+        "tournament": "Tournament A",
+        "supermajor_event_id": "S101",
+    }]
+    db.close()
+
+
+def test_collect_linked_player_preserves_raw_character_fields(tmp_path):
+    class FakeSession:
+        pass
+
+    def fake_fetcher(session, event_info, player_id, supermajor_event_id):
+        return {
+            "startgg_event_id": event_info["eventId"],
+            "supermajor_event_id": supermajor_event_id,
+            "player": {"player_id": player_id},
+            "matches": [{
+                "id": "match-1",
+                "upset_factor": 2,
+                "characters": [{"player_id": player_id, "character": "Young Link"}],
+            }],
+            "match_count": 1,
+        }
+
+    summary = collect_linked_player(
+        FakeSession(),
+        "2168458",
+        "S2168458",
+        [{
+            "eventId": "101",
+            "event": "Singles",
+            "tournament": "Tournament A",
+            "supermajor_event_id": "S101",
+        }],
+        output_dir=tmp_path,
+        fetcher=fake_fetcher,
+        delay=0,
+    )
+
+    payload = json.loads((tmp_path / "2168458.json").read_text(encoding="utf-8"))
+    assert summary["matches_collected"] == 1
+    assert payload["events"][0]["matches"][0]["characters"][0]["character"] == "Young Link"
+    assert payload["startgg_player_id"] == "2168458"
+
+
+def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
+    from collectors.export_player_search import export_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(
+            player_id TEXT PRIMARY KEY, current_tag TEXT, current_prefix TEXT,
+            startgg_user_id TEXT, startgg_user_slug TEXT
+        );
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT);
+        CREATE TABLE tournaments(tournament_id TEXT, start_at INTEGER);
+        INSERT INTO players VALUES ('2168458', 'SUNSET', 'LETZ', '1409462', 'user/aaba517a');
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "2168458", "supermajor_player_id": "S2168458", "status": "verified"},
+            {"startgg_player_id": "999", "supermajor_player_id": "S999", "status": "candidate"},
+        ],
+    }), encoding="utf-8")
+    output = tmp_path / "index.json"
+
+    export_index(
+        db_path,
+        output,
+        profiles_file=tmp_path / "missing-players.json",
+        supermajor_links_file=links,
+    )
+
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["players"][0]["supermajor_player_id"] == "S2168458"
+    assert all("supermajor_player_id" not in item for item in payload["players"] if item["startgg_player_id"] == "999")

@@ -1,0 +1,230 @@
+"""Collect Supermajor match records for Start.gg-indexed players.
+
+Only explicitly verified identity links are queried. Raw Supermajor match payloads
+are preserved so character/game-level fields are not discarded by early parsing.
+This collector does not calculate or modify ranking scores.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from collectors.supermajor import (
+    EVENT_DELAY,
+    build_headers,
+    fetch_event,
+    load_event_mapping,
+    validate_environment,
+)
+
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_DB = PROJECT_DIR / "data" / "index" / "smashranking_players.sqlite3"
+LINKS_FILE = PROJECT_DIR / "config" / "supermajor_players.json"
+OUTPUT_DIR = PROJECT_DIR / "data" / "supermajor"
+
+
+class SupermajorLinkError(ValueError):
+    """Raised when the curated identity registry is invalid."""
+
+
+def load_verified_links(path: str | Path = LINKS_FILE) -> dict[str, str]:
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"Supermajor link registry not found: {source}")
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != 1 or not isinstance(payload.get("players"), list):
+        raise SupermajorLinkError("Unsupported Supermajor link registry schema.")
+
+    verified: dict[str, str] = {}
+    seen_supermajor: set[str] = set()
+    for item in payload["players"]:
+        if not isinstance(item, dict):
+            raise SupermajorLinkError("Each Supermajor link must be an object.")
+        startgg_id = str(item.get("startgg_player_id", "")).strip()
+        supermajor_id = str(item.get("supermajor_player_id", "")).strip()
+        status = item.get("status")
+        if not startgg_id or not supermajor_id:
+            raise SupermajorLinkError("A Supermajor link is missing an identity.")
+        if status not in {"verified", "candidate", "rejected"}:
+            raise SupermajorLinkError(f"Invalid link status for Start.gg player {startgg_id}.")
+        if status != "verified":
+            continue
+        if startgg_id in verified:
+            raise SupermajorLinkError(f"Duplicate verified Start.gg player ID: {startgg_id}")
+        if supermajor_id in seen_supermajor:
+            raise SupermajorLinkError(f"Supermajor player ID is assigned more than once: {supermajor_id}")
+        verified[startgg_id] = supermajor_id
+        seen_supermajor.add(supermajor_id)
+    return verified
+
+
+def find_player_events(
+    db: sqlite3.Connection,
+    startgg_player_id: str,
+    event_mapping: dict[str, str],
+) -> list[dict[str, str]]:
+    rows = db.execute("""
+        SELECT DISTINCT e.event_id, e.name AS event_name,
+               t.name AS tournament_name
+        FROM player_appearances a
+        JOIN events e ON e.event_id = a.event_id
+        JOIN tournaments t ON t.tournament_id = e.tournament_id
+        WHERE a.player_id = ?
+        ORDER BY t.start_at, e.event_id
+    """, (str(startgg_player_id),)).fetchall()
+
+    return [
+        {
+            "eventId": str(row["event_id"]),
+            "event": row["event_name"],
+            "tournament": row["tournament_name"],
+            "supermajor_event_id": event_mapping[str(row["event_id"])],
+        }
+        for row in rows
+        if str(row["event_id"]) in event_mapping
+    ]
+
+
+def collect_linked_player(
+    session: requests.Session,
+    startgg_player_id: str,
+    supermajor_player_id: str,
+    events: list[dict[str, str]],
+    output_dir: str | Path = OUTPUT_DIR,
+    fetcher=fetch_event,
+    delay: float = EVENT_DELAY,
+) -> dict[str, Any]:
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    destination = Path(output_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    output_file = destination / f"{startgg_player_id}.json"
+    error_file = destination / f"{startgg_player_id}.errors.json"
+
+    def save() -> None:
+        temporary = output_file.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "source": "supermajor",
+                "startgg_player_id": str(startgg_player_id),
+                "supermajor_player_id": supermajor_player_id,
+                "events": results,
+            }, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(output_file)
+        error_file.write_text(
+            json.dumps(errors, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    for index, event_info in enumerate(events, start=1):
+        try:
+            # fetch_event validates that Supermajor returned the requested player
+            # and event IDs. Match payloads are kept intact, including characters.
+            result = fetcher(
+                session=session,
+                event_info=event_info,
+                player_id=supermajor_player_id,
+                supermajor_event_id=event_info["supermajor_event_id"],
+            )
+            results.append(result)
+        except Exception as exc:  # preserve per-event progress and continue
+            errors.append({
+                "eventId": event_info["eventId"],
+                "tournament": event_info["tournament"],
+                "event": event_info["event"],
+                "error": str(exc),
+            })
+        save()
+        if index < len(events) and delay > 0:
+            time.sleep(delay)
+
+    return {
+        "startgg_player_id": str(startgg_player_id),
+        "supermajor_player_id": supermajor_player_id,
+        "events_examined": len(events),
+        "events_collected": len(results),
+        "matches_collected": sum(item["match_count"] for item in results),
+        "errors": len(errors),
+        "output": str(output_file),
+        "error_output": str(error_file),
+    }
+
+
+def run(
+    database: str | Path = DEFAULT_DB,
+    links_file: str | Path = LINKS_FILE,
+    output_dir: str | Path = OUTPUT_DIR,
+    player_id: str | None = None,
+    dry_run: bool = False,
+) -> list[dict[str, Any]]:
+    db_path = Path(database)
+    if not db_path.is_file():
+        raise FileNotFoundError(f"Start.gg player index database not found: {db_path}")
+
+    links = load_verified_links(links_file)
+    event_mapping = load_event_mapping()
+    db = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    try:
+        selected = {
+            key: value for key, value in links.items()
+            if player_id is None or key == str(player_id)
+        }
+        if player_id is not None and not selected:
+            raise ValueError(f"No verified Supermajor link for Start.gg player {player_id}.")
+
+        plan = {
+            key: find_player_events(db, key, event_mapping)
+            for key in selected
+        }
+    finally:
+        db.close()
+
+    if dry_run:
+        return [{
+            "startgg_player_id": key,
+            "supermajor_player_id": value,
+            "mapped_events": len(plan[key]),
+        } for key, value in selected.items()]
+
+    validate_environment()
+    summaries = []
+    with requests.Session() as session:
+        session.headers.update(build_headers())
+        for startgg_id, supermajor_id in selected.items():
+            summaries.append(collect_linked_player(
+                session, startgg_id, supermajor_id, plan[startgg_id], output_dir
+            ))
+    return summaries
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", default=str(DEFAULT_DB))
+    parser.add_argument("--links", default=str(LINKS_FILE))
+    parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
+    parser.add_argument("--player-id", help="Limit to one Start.gg player ID.")
+    parser.add_argument("--dry-run", action="store_true", help="List verified links and mapped events without API requests.")
+    args = parser.parse_args()
+    summaries = run(
+        database=args.db,
+        links_file=args.links,
+        output_dir=args.output_dir,
+        player_id=args.player_id,
+        dry_run=args.dry_run,
+    )
+    print(json.dumps(summaries, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

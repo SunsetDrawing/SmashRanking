@@ -157,3 +157,26 @@ python -m collectors.player_index --country-code FR --max-tournaments 500
 Le pays stocké décrit **le tournoi**, pas la nationalité des participants. Les joueurs restent dédupliqués par leur `Player.id` Start.gg : un même joueur rencontré dans un tournoi français et un tournoi étranger reste une seule identité. Le mode global reste disponible sans `--country-code`.
 
 Dans GitHub Actions, le workflow manuel **Start.gg player index pilot** propose désormais le périmètre `global` ou `france`. Les deux modes alimentent la même base SQLite persistante ; lancer la collecte France enrichit donc l'index existant au lieu de remplacer l'index international. La limite `max_tournaments` reste un plafond de découverte, pas une promesse d'exhaustivité. Les tournois non publiés sur Start.gg ou dont le pays est absent/inexact ne seront pas couverts par le filtre.
+
+
+## Intégration Supermajor avec l'index Start.gg
+
+Les identités Supermajor sont conservées dans `config/supermajor_players.json`. Seules les associations portant le statut `verified` sont exportées dans l'index public et utilisées par le collecteur. Les statuts `candidate` et `rejected` ne déclenchent aucune requête. Une correspondance ne doit jamais être déduite du seul tag joueur.
+
+Le collecteur `collectors.supermajor_index` relie ces identités aux participations Start.gg présentes dans la base SQLite, puis ne traite que les événements disposant d'une correspondance validée dans `config/supermajor_events.json`.
+
+Prévisualiser les joueurs et événements qui seraient interrogés, sans requête réseau :
+
+```bash
+python -m collectors.supermajor_index --dry-run
+```
+
+Lancer un pilote pour un joueur explicitement lié :
+
+```bash
+python -m collectors.supermajor_index --player-id 2168458
+```
+
+Les variables Supermajor existantes dans `.env` sont requises. Les résultats bruts sont enregistrés sous `data/supermajor/<startgg_player_id>.json`, avec les erreurs par événement dans le fichier voisin `.errors.json`. Les objets de match sont conservés sans projection afin de ne pas perdre d'éventuels champs de personnages, jeux, stages ou Upset Factors. La présence et la complétude de ces champs dépendent des données effectivement retournées par Supermajor.
+
+Cette première intégration est volontairement limitée aux identités vérifiées et aux événements déjà mappés. Elle n'effectue pas de découverte automatique des identifiants Supermajor, ne présume pas que le préfixe `S` suivi d'un ID Start.gg constitue une règle générale, et ne modifie ni les données Start.gg brutes ni le moteur de scoring. L'extension à grande échelle nécessite d'abord une méthode de résolution Supermajor documentée ou une validation explicite des liens.
