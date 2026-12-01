@@ -145,6 +145,34 @@ jobs:
           destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(f"Ranking-ready Supermajor archive: {destination} ({len(payload)} events)")
           PY
+      - name: Compare legacy and progressive rank profiles
+        if: inputs.mode == 'collect'
+        env:
+          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee -a supermajor-pilot-report.txt
+          import os
+          from config.players import load_players
+          from config.settings import RANKING_YEAR
+          from ranking.compare_rank_profiles import compare_rank_profiles
+
+          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
+          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
+          if len(players) != 1:
+              raise SystemExit(f"Expected exactly one configured player for ID {player_id}")
+          player = players[0]
+          report = compare_rank_profiles(player.tag, year=RANKING_YEAR)
+          summary = report["summary"]
+          print(f"Rank profile comparison for {player.tag} ({RANKING_YEAR})")
+          print(f"Legacy: {summary['baseline_total']:.2f}")
+          print(f"Progressive v1: {summary['candidate_total']:.2f}")
+          print(f"Difference: {summary['score_delta']:+.2f}")
+          print(f"Events changed: {summary['events_changed']}/{summary['events_scored']}")
+          print(f"Source discrepancies: {summary['events_with_source_discrepancies']}")
+          print(f"JSON report: {report['output']['json']}")
+          print(f"CSV report: {report['output']['csv']}")
+          PY
       - name: Publish pilot summary
         if: always()
         run: |
