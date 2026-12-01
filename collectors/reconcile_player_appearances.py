@@ -19,7 +19,7 @@ query GetIndexedPlayerEvent($eventId: ID!, $page: Int!, $perPage: Int!) {
     videogame { id name }
     tournament { name startAt isOnline }
     entrants(query: { page: $page, perPage: $perPage }) {
-      pageInfo { totalPages page }
+      pageInfo { total totalPages page }
       nodes {
         id name
         standing { placement }
@@ -111,74 +111,86 @@ def reconcile_indexed_appearances(
         "Content-Type": "application/json",
     })
     recovered = []
+    failures = []
     try:
         for event_id, indexed_tournament in targets:
-            page = 1
-            total_pages = None
-            event_meta = None
-            matches = []
-            while total_pages is None or page <= total_pages:
-                event = _fetch_event_page(session, event_id, page)
-                event_meta = event
-                connection = event.get("entrants") or {}
-                page_info = connection.get("pageInfo") or {}
-                if page_info.get("page") != page or page_info.get("totalPages") is None:
-                    raise RuntimeError(f"Pagination invalide pour l'événement {event_id}.")
-                total_pages = int(page_info["totalPages"])
-                for entrant in connection.get("nodes") or []:
-                    participants = entrant.get("participants") or []
-                    if any(
-                        str((participant.get("player") or {}).get("id")) == str(player_id)
-                        for participant in participants
-                    ):
-                        matches.append(entrant)
-                page += 1
-
-            if len(matches) != 1:
-                raise RuntimeError(
-                    f"Événement {event_id}: une inscription unique était attendue "
-                    f"pour player.id={player_id}, {len(matches)} trouvée(s)."
+            try:
+                page = 1
+                total_pages = None
+                event_meta = None
+                matches = []
+                while total_pages is None or page <= total_pages:
+                    event = _fetch_event_page(session, event_id, page)
+                    event_meta = event
+                    connection = event.get("entrants") or {}
+                    page_info = connection.get("pageInfo") or {}
+                    if page_info.get("page") != page or page_info.get("totalPages") is None:
+                        raise RuntimeError(f"Pagination invalide pour l'événement {event_id}.")
+                    total_pages = int(page_info["totalPages"])
+                    entrant_total = page_info.get("total")
+                    for entrant in connection.get("nodes") or []:
+                        participants = entrant.get("participants") or []
+                        if any(
+                            str((participant.get("player") or {}).get("id")) == str(player_id)
+                            for participant in participants
+                        ):
+                            matches.append(entrant)
+                    page += 1
+    
+                if len(matches) != 1:
+                    raise RuntimeError(
+                        f"Événement {event_id}: une inscription unique était attendue "
+                        f"pour player.id={player_id}, {len(matches)} trouvée(s)."
+                    )
+    
+                tournament = event_meta.get("tournament") or {}
+                videogame = event_meta.get("videogame") or {}
+                start_at = tournament.get("startAt")
+                if start_at is None or datetime.fromtimestamp(
+                    int(start_at), timezone.utc
+                ).year != year:
+                    raise RuntimeError(f"Date incohérente pour l'événement {event_id}.")
+                if str(videogame.get("id")) != "1386":
+                    raise RuntimeError(f"L'événement {event_id} n'est pas un événement Ultimate.")
+    
+                entrant = matches[0]
+                record = {
+                    "eventId": event_id,
+                    "tournament": tournament.get("name") or indexed_tournament,
+                    "event": event_meta.get("name"),
+                    "entrantId": entrant.get("id"),
+                    "entrantName": entrant.get("name"),
+                    "seed": None,
+                    "placement": (entrant.get("standing") or {}).get("placement"),
+                    "numEntrants": event_meta.get("numEntrants") if event_meta.get("numEntrants") is not None else entrant_total,
+                    "isOnline": (
+                        event_meta.get("isOnline")
+                        if event_meta.get("isOnline") is not None
+                        else tournament.get("isOnline")
+                    ),
+                    "videogame": videogame.get("name"),
+                    "recovered_from_player_index": True,
+                }
+                if record["placement"] is None or record["numEntrants"] is None:
+                    raise RuntimeError(
+                        f"Événement {event_id}: placement ou nombre d'inscrits absent."
+                    )
+                recovered.append(record)
+                print(
+                    f"Index reconciliation: recovered {event_id} "
+                    f"({record['event']}) — {record['placement']}/{record['numEntrants']}"
                 )
+            except Exception as exc:
+                failures.append((event_id, str(exc)))
+                print("Index reconciliation error for " + event_id + ": " + str(exc))
+                continue
 
-            tournament = event_meta.get("tournament") or {}
-            videogame = event_meta.get("videogame") or {}
-            start_at = tournament.get("startAt")
-            if start_at is None or datetime.fromtimestamp(
-                int(start_at), timezone.utc
-            ).year != year:
-                raise RuntimeError(f"Date incohérente pour l'événement {event_id}.")
-            if str(videogame.get("id")) != "1386":
-                raise RuntimeError(f"L'événement {event_id} n'est pas un événement Ultimate.")
-
-            entrant = matches[0]
-            record = {
-                "eventId": event_id,
-                "tournament": tournament.get("name") or indexed_tournament,
-                "event": event_meta.get("name"),
-                "entrantId": entrant.get("id"),
-                "entrantName": entrant.get("name"),
-                "seed": None,
-                "placement": (entrant.get("standing") or {}).get("placement"),
-                "numEntrants": event_meta.get("numEntrants"),
-                "isOnline": (
-                    event_meta.get("isOnline")
-                    if event_meta.get("isOnline") is not None
-                    else tournament.get("isOnline")
-                ),
-                "videogame": videogame.get("name"),
-                "recovered_from_player_index": True,
-            }
-            if record["placement"] is None or record["numEntrants"] is None:
-                raise RuntimeError(
-                    f"Événement {event_id}: placement ou nombre d'inscrits absent."
-                )
-            recovered.append(record)
-            print(
-                f"Index reconciliation: recovered {event_id} "
-                f"({record['event']}) — {record['placement']}/{record['numEntrants']}"
-            )
     finally:
         session.close()
+
+    if failures:
+        summary = "; ".join(event_id + ": " + message for event_id, message in failures)
+        raise RuntimeError("Incomplete index reconciliation: " + summary)
 
     merged = records + recovered
     merged.sort(key=lambda item: str(item["eventId"]), reverse=True)
