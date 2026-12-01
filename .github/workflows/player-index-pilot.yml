@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: startgg-player-index-pilot
@@ -54,15 +56,30 @@ jobs:
             --max-tournaments "${{ inputs.max_tournaments }}" \
             --db data/index/smashranking_players.sqlite3 | tee player-index-report.txt
 
+      - name: Export public player search index
+        run: python -m collectors.export_player_search --db data/index/smashranking_players.sqlite3 --output prototype/data/player-index.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload player index site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./prototype
+
+      - name: Deploy player index site
+        id: deployment
+        uses: actions/deploy-pages@v4
+
       - name: Publish collection report
         if: always()
         run: |
           if [ -f player-index-report.txt ]; then
             {
               echo "## Start.gg player index pilot"
-              echo '```text'
+              echo '\`\`\`text'
               cat player-index-report.txt
-              echo '```'
+              echo '\`\`\`'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
