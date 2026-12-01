@@ -71,7 +71,7 @@ body{background:linear-gradient(125deg,#fff 0%,#fff9fb 42%,#f2faff 100%);backgro
 
 </style></head>
 <body><div class="shell">
-<aside class="side"><div class="brand"><div class="mark">SR</div><div><b>SMASHRANKING</b><small>COMPETITIVE HUB</small></div></div><div class="navlabel">ESPACE DE TRAVAIL</div><div class="nav">▦ &nbsp; Vue d'ensemble</div><div class="nav active">⌕ &nbsp; Joueurs</div><div class="nav">▤ &nbsp; Classements</div><div class="nav">◷ &nbsp; Historique</div><div class="navlabel">DONNÉES</div><a class="nav" href="./review.html" style="display:block;text-decoration:none">☑ &nbsp; Validation des événements</a><div class="nav">↗ &nbsp; Sources & API</div><div class="sidebox"><b>Prototype connecté</b>Les recherches interrogent le backend SmashRanking. Le roster reste temporaire.</div></aside>
+<aside class="side"><div class="brand"><div class="mark">SR</div><div><b>SMASHRANKING</b><small>COMPETITIVE HUB</small></div></div><div class="navlabel">ESPACE DE TRAVAIL</div><div class="nav">▦ &nbsp; Vue d'ensemble</div><div class="nav active">⌕ &nbsp; Joueurs</div><a class="nav" href="./rankings.html" style="display:block;text-decoration:none">▤ &nbsp; Classements</a><div class="nav">◷ &nbsp; Historique</div><div class="navlabel">DONNÉES</div><a class="nav" href="./review.html" style="display:block;text-decoration:none">☑ &nbsp; Validation des événements</a><div class="nav">↗ &nbsp; Sources & API</div><div class="sidebox"><b>Prototype connecté</b>Les recherches interrogent le backend SmashRanking. Le roster reste temporaire.</div></aside>
 <main><div class="top"><div>Espace de travail / <strong>Joueurs</strong></div><div>Projet personnel　◉</div></div>
 <section class="trans-banner" aria-label="Engagement inclusif"><div><strong>La scène compétitive est faite pour tout le monde.</strong><p>Les personnes trans ont toute leur place ici. SmashRanking célèbre une communauté où chacune et chacun peut jouer, progresser et être reconnu.</p></div></section><section class="hero"><div class="eyebrow">BASE DE DONNÉES COMPÉTITIVE</div><h1>Trouver un joueur.<br><span>Construire son profil.</span></h1><p>Recherchez un tag, consultez les identifiants associés à Start.gg et Supermajor, puis ajoutez le joueur à votre roster de travail.</p></section>
 <div class="search-wrap"><form class="search" id="searchForm"><span aria-hidden="true" style="font-size:22px;color:var(--cyan);padding:6px">⌕</span><label for="query" style="position:absolute;left:-9999px">Pseudo du joueur</label><input id="query" type="search" role="combobox" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" aria-label="Pseudo du joueur" placeholder="Rechercher un pseudo (ex. SUNSET)..." autocomplete="off"><button class="btn" type="submit">Rechercher →</button></form><div class="suggestions" id="suggestions" role="listbox" aria-label="Suggestions de joueurs" hidden></div><p class="search-hint" id="searchHint">Suggestions avec préfixe, pays et personnage lorsque ces informations sont disponibles.</p></div>
@@ -90,7 +90,18 @@ let suggestionRequestId = 0;
 let activeSuggestion = -1;
 let latestSuggestions = [];
 let globalPlayerIndexPromise = null;
-const roster = new Map();
+const ROSTER_STORAGE_KEY = "smashranking.roster.v1";
+function loadSavedRoster() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROSTER_STORAGE_KEY) || "[]");
+    return Array.isArray(saved) ? saved.filter(player => player && typeof player.tag === "string") : [];
+  } catch { return []; }
+}
+const roster = new Map(loadSavedRoster().map(player => [player.tag, player]));
+function saveRoster() {
+  try { localStorage.setItem(ROSTER_STORAGE_KEY, JSON.stringify([...roster.values()])); }
+  catch { toast("Impossible d’enregistrer le roster dans ce navigateur."); }
+}
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -268,12 +279,14 @@ function addPlayer() {
   if (!currentPlayer) return;
   if (roster.has(currentPlayer.tag)) { toast(currentPlayer.tag + " est déjà dans le roster."); return; }
   roster.set(currentPlayer.tag, currentPlayer);
+  saveRoster();
   renderRoster();
   toast(currentPlayer.tag + " ajouté au roster de cette session.");
 }
 function removePlayerFromRoster(tag) {
   if (!roster.has(tag)) return;
   roster.delete(tag);
+  saveRoster();
   renderRoster();
   toast(tag + " retiré du roster.");
 }
@@ -319,5 +332,6 @@ document.addEventListener("click", event => {
 document.querySelectorAll("[data-query]").forEach(button => button.addEventListener("click", () => {
   $("query").value = button.dataset.query; searchPlayers(button.dataset.query);
 }));
+renderRoster();
 searchPlayers("SUNSET");
 </script></body></html>
