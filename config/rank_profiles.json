@@ -3,7 +3,19 @@
   "profiles": {
     "legacy": {
       "description": "Historical SmashRanking scoring profile. Only C and D ranks receive multipliers.",
-      "recognized_ranks": ["D", "C", "B", "B+", "A", "A+", "S", "S+"],
+      "recognized_ranks": [
+        "D",
+        "C",
+        "B",
+        "B+",
+        "A",
+        "A+",
+        "P",
+        "P+",
+        "S",
+        "S+",
+        "SP"
+      ],
       "multipliers": {
         "D": 1.25,
         "C": 1.5
