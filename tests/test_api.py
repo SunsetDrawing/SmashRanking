@@ -46,3 +46,41 @@ def test_invalid_profile_url_is_rejected():
     )
 
     assert response.status_code == 422
+
+
+def test_power_ranking_rejects_duplicate_tags():
+    response = client.post(
+        "/api/power-rankings/calculate",
+        json={"players": ["SUNSET", "sunset"], "year": 2026, "rank_profile": "legacy"},
+    )
+    assert response.status_code == 422
+
+
+def test_power_ranking_reports_missing_archives(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import config.paths
+
+    monkeypatch.setattr(
+        config.paths,
+        "get_player_paths",
+        lambda tag, year: SimpleNamespace(
+            event_entrants=tmp_path / f"{tag}-startgg.json",
+            supermajor=tmp_path / f"{tag}-supermajor.json",
+        ),
+    )
+    response = client.post(
+        "/api/power-rankings/calculate",
+        json={"players": ["SUNSET", "Glutonny"], "year": 2026, "rank_profile": "legacy"},
+    )
+    assert response.status_code == 409
+    payload = response.json()["detail"]
+    assert payload["code"] == "PLAYER_ARCHIVES_UNAVAILABLE"
+    assert {player["tag"] for player in payload["players"]} == {"SUNSET", "Glutonny"}
+
+
+def test_power_ranking_rejects_unknown_scoring_profile():
+    response = client.post(
+        "/api/power-rankings/calculate",
+        json={"players": ["SUNSET", "Glutonny"], "year": 2026, "rank_profile": "made_up"},
+    )
+    assert response.status_code == 422

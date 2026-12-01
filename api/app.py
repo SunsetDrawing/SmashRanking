@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
 from config.identity import resolve_startgg_identity
 from config.players import get_enabled_players, get_player, get_player_from_profile_url
@@ -88,3 +88,69 @@ def resolve_identity(payload: ResolveIdentityRequest):
         "profile_url": str(payload.profile_url),
         **identity,
     }
+
+
+class PowerRankingRequest(BaseModel):
+    players: list[str] = Field(min_length=2, max_length=100)
+    year: int = Field(ge=2000, le=2100)
+    rank_profile: str = "legacy"
+
+
+@app.post("/api/power-rankings/calculate")
+def calculate_power_ranking(payload: PowerRankingRequest):
+    """Calculate a collective ranking from server-side individual archives."""
+    from config.paths import get_player_paths
+    from ranking.build_power_ranking import build_power_ranking
+
+    if payload.rank_profile not in {"legacy", "progressive_v1"}:
+        raise HTTPException(status_code=422, detail="Profil de scoring inconnu.")
+
+    normalized = [tag.strip().casefold() for tag in payload.players]
+    if any(not tag for tag in normalized) or len(set(normalized)) != len(normalized):
+        raise HTTPException(status_code=422, detail="Le roster contient un tag vide ou en double.")
+
+    normalized_players = [tag.strip() for tag in payload.players]
+    if any(not tag for tag in normalized_players):
+        raise HTTPException(status_code=422, detail="Le roster contient un tag vide.")
+
+    missing_players = []
+    try:
+        for tag in normalized_players:
+            paths = get_player_paths(tag, payload.year)
+            missing = [
+                str(path)
+                for path in (paths.event_entrants, paths.supermajor)
+                if not path.is_file()
+            ]
+            if missing:
+                missing_players.append({"tag": tag, "missing_files": missing})
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    if missing_players:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PLAYER_ARCHIVES_UNAVAILABLE",
+                "message": "Les archives de résultats ne sont pas disponibles sur le serveur pour tous les joueurs.",
+                "players": missing_players,
+            },
+        )
+
+    try:
+        return build_power_ranking(
+            normalized_players,
+            payload.year,
+            payload.rank_profile,
+        )
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PLAYER_ARCHIVES_UNAVAILABLE",
+                "message": "Une archive nécessaire au calcul est absente.",
+                "players": error.args[0] if error.args else [],
+            },
+        ) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
