@@ -113,19 +113,21 @@ def calculate_power_ranking(payload: PowerRankingRequest):
     if any(not tag for tag in normalized_players):
         raise HTTPException(status_code=422, detail="Le roster contient un tag vide.")
 
+    from api.archive_store import sync_player_archives
+
     missing_players = []
     try:
         for tag in normalized_players:
-            paths = get_player_paths(tag, payload.year)
-            missing = [
-                str(path)
-                for path in (paths.event_entrants, paths.supermajor)
-                if not path.is_file()
-            ]
+            missing = sync_player_archives(tag, payload.year)
             if missing:
                 missing_players.append({"tag": tag, "missing_files": missing})
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Le stockage des archives de classement est temporairement indisponible.",
+        ) from error
 
     if missing_players:
         raise HTTPException(
