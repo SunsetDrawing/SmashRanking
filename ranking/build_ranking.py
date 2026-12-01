@@ -2,6 +2,8 @@
 import json
 import csv
 
+from ranking.rank_profiles import load_rank_profiles, resolve_rank_multiplier
+
 from config.settings import (
     EVENT_ENTRANTS_FILE,
     SUPERMAJOR_FILE,
@@ -12,11 +14,6 @@ from config.settings import (
 # ============================================================
 # CONFIGURATION
 # ============================================================
-
-RANK_MULTIPLIERS = {
-    "C": 1.50,
-    "D": 1.25,
-}
 
 CATEGORY_MULTIPLIERS = {
     "STANDARD": 1.00,
@@ -88,18 +85,13 @@ def get_qualifying_ufs(matches):
 # EXPORTS
 # ============================================================
 
-def export_results(results):
-    RANKING_JSON_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+def export_results(results, json_path=None, csv_path=None):
+    json_path = json_path or RANKING_JSON_FILE
+    csv_path = csv_path or RANKING_CSV_FILE
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
 
-    RANKING_CSV_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    with RANKING_JSON_FILE.open(
+    with json_path.open(
         "w",
         encoding="utf-8",
     ) as file:
@@ -116,7 +108,7 @@ def export_results(results):
 
     fieldnames = list(results[0].keys())
 
-    with RANKING_CSV_FILE.open(
+    with csv_path.open(
         "w",
         encoding="utf-8-sig",
         newline="",
@@ -148,9 +140,52 @@ def export_results(results):
 # CALCUL DU CLASSEMENT
 # ============================================================
 
-def build_ranking():
-    startgg_events = load_json(EVENT_ENTRANTS_FILE)
-    supermajor_events = load_json(SUPERMAJOR_FILE)
+def build_ranking(
+    startgg_file=None,
+    supermajor_file=None,
+    ranking_json_file=None,
+    ranking_csv_file=None,
+    export=True,
+    rank_profile_name=None,
+    rank_profile_file=None,
+):
+    """Build one player's ranking from explicitly supplied input files.
+
+    Defaults preserve the historical global pipeline. Supplying individual
+    paths allows multiple player profiles to use the same scoring engine
+    without mixing their event records or exports.
+    """
+    startgg_file = startgg_file or EVENT_ENTRANTS_FILE
+    supermajor_file = supermajor_file or SUPERMAJOR_FILE
+    ranking_json_file = ranking_json_file or RANKING_JSON_FILE
+    ranking_csv_file = ranking_csv_file or RANKING_CSV_FILE
+
+    rank_config = load_rank_profiles(rank_profile_file)
+    selected_profile_name = rank_profile_name or rank_config["default_profile"]
+    if selected_profile_name not in rank_config["profiles"]:
+        raise ValueError(f"Unknown rank profile: {selected_profile_name}")
+    rank_profile = rank_config["profiles"][selected_profile_name]
+
+    startgg_events = load_json(startgg_file)
+    supermajor_events = load_json(supermajor_file)
+
+    if not isinstance(startgg_events, list):
+        raise ValueError("Start.gg events must be a JSON list.")
+    if not isinstance(supermajor_events, list):
+        raise ValueError("Supermajor events must be a JSON list.")
+
+    startgg_ids = [str(item.get("eventId", "")) for item in startgg_events]
+    supermajor_ids = [
+        str(item.get("startgg_event_id", "")) for item in supermajor_events
+    ]
+    if any(not event_id for event_id in startgg_ids):
+        raise ValueError("A Start.gg event is missing eventId.")
+    if any(not event_id for event_id in supermajor_ids):
+        raise ValueError("A Supermajor event is missing startgg_event_id.")
+    if len(startgg_ids) != len(set(startgg_ids)):
+        raise ValueError("Duplicate Start.gg event IDs in ranking input.")
+    if len(supermajor_ids) != len(set(supermajor_ids)):
+        raise ValueError("Duplicate Supermajor event IDs in ranking input.")
 
     supermajor_by_id = {
         str(item["startgg_event_id"]): item
@@ -226,7 +261,9 @@ def build_ranking():
 
         excluded = classification.startswith("EXCLUDED")
 
-        rank_multiplier = RANK_MULTIPLIERS.get(rank, 1.0)
+        rank_multiplier, rank_status = resolve_rank_multiplier(
+            rank, rank_profile
+        )
 
         category_multiplier = CATEGORY_MULTIPLIERS.get(
             classification,
@@ -286,6 +323,11 @@ def build_ranking():
 
         anomalies = []
 
+        if rank_status == "UNCONFIGURED":
+            anomalies.append("RANK_MULTIPLIER_UNCONFIGURED")
+        elif rank_status == "UNKNOWN":
+            anomalies.append("UNKNOWN_TOURNAMENT_RANK")
+
         if sm is None:
             anomalies.append("SUPERMAJOR_ABSENT")
 
@@ -334,6 +376,8 @@ def build_ranking():
 
             "rank": rank,
             "rank_multiplier": rank_multiplier,
+            "rank_status": rank_status,
+            "rank_profile": selected_profile_name,
             "category_multiplier": category_multiplier,
 
             "is_online": is_online,
@@ -392,7 +436,12 @@ def build_ranking():
     # EXPORTS
     # ========================================================
 
-    export_results(final_results)
+    if export:
+        export_results(
+            final_results,
+            json_path=ranking_json_file,
+            csv_path=ranking_csv_file,
+        )
 
     # ========================================================
     # BILAN FINAL
@@ -448,6 +497,11 @@ def build_ranking():
     # RÉCAPITULATIF
     # ========================================================
 
+    unconfigured_rank_count = sum(
+        1 for result in results
+        if result["rank_status"] in {"UNCONFIGURED", "UNKNOWN"}
+    )
+
     excluded_count = sum(
         1
         for result in results
@@ -459,6 +513,7 @@ def build_ranking():
     print(f"Événements récupérés : {len(results)}")
     print(f"Événements classés : {len(ranked)}")
     print(f"Événements exclus : {excluded_count}")
+    print(f"Rangs sans multiplicateur configuré ou inconnus : {unconfigured_rank_count}")
 
     print(f"Points de placement : {total_placement:.2f}")
     print(f"Points UF : {total_uf}")
@@ -484,11 +539,13 @@ def build_ranking():
     # FIN
     # ========================================================
 
-    print("\nFichiers générés :")
-    print(RANKING_CSV_FILE)
-    print(RANKING_JSON_FILE)
+    if export:
+        print("\nFichiers générés :")
+        print(ranking_csv_file)
+        print(ranking_json_file)
 
     print("\nTraitement terminé.")
+    return final_results
 
 
 if __name__ == "__main__":
