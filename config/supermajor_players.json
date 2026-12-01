@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "players": [
+    {
+      "startgg_player_id": "2168458",
+      "supermajor_player_id": "S2168458",
+      "status": "verified",
+      "verification_source": "existing_project_validation",
+      "notes": "SUNSET — existing identity previously validated in SmashRanking."
+    }
+  ]
+}
