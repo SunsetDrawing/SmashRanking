@@ -61,6 +61,15 @@ def _fetch_event_page(session: requests.Session, event_id: str, page: int) -> di
     raise RuntimeError(f"Impossible de récupérer l'événement {event_id}.")
 
 
+def _resolve_num_entrants(event_num_entrants: Any, page_total: Any, entrants_seen: int) -> Any:
+    """Resolve a complete entrant count, falling back to fully paginated nodes."""
+    if event_num_entrants is not None:
+        return event_num_entrants
+    if page_total is not None:
+        return page_total
+    return entrants_seen if entrants_seen > 0 else None
+
+
 def reconcile_indexed_appearances(
     player_id: str | int,
     year: int,
@@ -119,6 +128,7 @@ def reconcile_indexed_appearances(
                 total_pages = None
                 event_meta = None
                 matches = []
+                entrants_seen = 0
                 while total_pages is None or page <= total_pages:
                     event = _fetch_event_page(session, event_id, page)
                     event_meta = event
@@ -128,7 +138,9 @@ def reconcile_indexed_appearances(
                         raise RuntimeError(f"Pagination invalide pour l'événement {event_id}.")
                     total_pages = int(page_info["totalPages"])
                     entrant_total = page_info.get("total")
-                    for entrant in connection.get("nodes") or []:
+                    nodes = connection.get("nodes") or []
+                    entrants_seen += len(nodes)
+                    for entrant in nodes:
                         participants = entrant.get("participants") or []
                         if any(
                             str((participant.get("player") or {}).get("id")) == str(player_id)
@@ -162,7 +174,9 @@ def reconcile_indexed_appearances(
                     "entrantName": entrant.get("name"),
                     "seed": None,
                     "placement": (entrant.get("standing") or {}).get("placement"),
-                    "numEntrants": event_meta.get("numEntrants") if event_meta.get("numEntrants") is not None else entrant_total,
+                    "numEntrants": _resolve_num_entrants(
+                        event_meta.get("numEntrants"), entrant_total, entrants_seen
+                    ),
                     "isOnline": (
                         event_meta.get("isOnline")
                         if event_meta.get("isOnline") is not None
@@ -171,9 +185,18 @@ def reconcile_indexed_appearances(
                     "videogame": videogame.get("name"),
                     "recovered_from_player_index": True,
                 }
-                if record["placement"] is None or record["numEntrants"] is None:
+                if record["placement"] is None:
                     raise RuntimeError(
-                        f"Événement {event_id}: placement ou nombre d'inscrits absent."
+                        f"Événement {event_id}: placement absent pour l'inscription "
+                        f"{record['entrantName']!r} (entrant.id={record['entrantId']}). "
+                        "Start.gg ne fournit pas de standing exploitable."
+                    )
+                if record["numEntrants"] is None or int(record["numEntrants"]) < 1:
+                    raise RuntimeError(
+                        f"Événement {event_id}: nombre d'inscrits absent ou invalide "
+                        f"(event.numEntrants={event_meta.get('numEntrants')!r}, "
+                        f"entrants.pageInfo.total={entrant_total!r}, "
+                        f"entrants récupérés={entrants_seen})."
                     )
                 recovered.append(record)
                 print(
