@@ -15,8 +15,8 @@ from typing import Any
 
 from analysis.event_audit import classify_event, tournament_flags
 
-NON_SINGLES_LABELS = {
-    "doubles", "squad_strike", "redemption", "amateur", "ladder", "waiting_list",
+SPECIAL_REVIEW_LABELS = {
+    "squad_strike", "redemption", "amateur", "ladder", "waiting_list",
 }
 
 
@@ -37,15 +37,25 @@ def qualify_event_for_review(
     elif entrant_size_min is not None and entrant_size_min > 1:
         disposition = "exclude_non_singles_candidate"
         reason = f"Start.gg reports at least {entrant_size_min} participants per entrant"
-    elif entrant_size_min == 1 and format_label in NON_SINGLES_LABELS:
-        disposition = "review_format_conflict"
-        reason = "Start.gg reports one participant per entrant, but the event name suggests another format"
+    elif format_label == "doubles":
+        if entrant_size_min == 1:
+            disposition = "review_format_conflict"
+            reason = "Event name indicates Doubles, but Start.gg reports one participant per entrant"
+        else:
+            disposition = "exclude_non_singles_candidate"
+            reason = "Event name explicitly indicates Doubles"
+    elif format_label in SPECIAL_REVIEW_LABELS:
+        disposition = "review_special_bracket"
+        reason = (
+            f"Event name indicates {format_label.replace('_', ' ')}; "
+            "individual entrant size does not establish Singles ranking eligibility"
+        )
     elif entrant_size_min == 1:
         disposition = "review_singles_candidate"
-        reason = "Start.gg reports one participant per entrant; verify event integrity"
-    elif format_label in NON_SINGLES_LABELS:
-        disposition = "exclude_non_singles_candidate"
-        reason = f"Event name indicates {format_label.replace('_', ' ')}"
+        reason = (
+            "Start.gg reports one participant per entrant; verify that the event "
+            "is a standard Singles competition"
+        )
     elif format_label == "singles":
         disposition = "review_singles_candidate"
         reason = "Singles-like name; verify actual format and event integrity"
