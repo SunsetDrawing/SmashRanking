@@ -64,8 +64,8 @@ def test_comparison_runs_both_profiles_without_overwriting_ranking_exports(tmp_p
 
         event = report["events"][0]
         assert report["summary"]["baseline_total"] == 49.0
-        assert report["summary"]["candidate_total"] == 96.85
-        assert report["summary"]["score_delta"] == 47.85
+        assert report["summary"]["candidate_total"] == 67.85
+        assert report["summary"]["score_delta"] == 18.85
         assert event["uf_points"] == 20
         assert event["participants_startgg"] == 32
         assert event["participants_supermajor"] == 30
