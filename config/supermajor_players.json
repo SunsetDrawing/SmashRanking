@@ -7,6 +7,13 @@
       "status": "verified",
       "verification_source": "existing_project_validation",
       "notes": "SUNSET — existing identity previously validated in SmashRanking."
+    },
+    {
+      "startgg_player_id": "6122",
+      "supermajor_player_id": "S6122",
+      "status": "verified",
+      "verification_source": "cross-checked_startgg_profile_and_supermajor_player_profile",
+      "notes": "Glutonny — Start.gg profile user/7611d833 and Supermajor player S6122."
     }
   ]
 }
