@@ -71,6 +71,9 @@ def test_comparison_runs_both_profiles_without_overwriting_ranking_exports(tmp_p
         assert event["participants_supermajor"] == 30
         assert "NOMBRE_PARTICIPANTS_DIFFERENT" in event["anomalies"]
         assert (tmp_path / "out" / "rank_profile_comparison_2026.json").is_file()
-        assert (tmp_path / "out" / "rank_profile_comparison_2026.csv").is_file()
+        csv_text = (tmp_path / "out" / "rank_profile_comparison_2026.csv").read_text(
+            encoding="utf-8-sig"
+        )
+        assert "NOMBRE_PARTICIPANTS_DIFFERENT" in csv_text
     finally:
         player_paths.DATA_DIR = monkeypatch_data
