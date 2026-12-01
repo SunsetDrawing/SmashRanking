@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10151c">
+<meta name="theme-color" content="#17212d">
 <title>SmashRanking — Validation des événements</title>
 <style>
 :root{color-scheme:dark;--bg:#10151c;--panel:#1a222d;--line:#344252;--muted:#9aa9b9;--text:#f4f7fb;--cyan:#62e6dc;--green:#83d9a8;--amber:#f2bd78;--red:#f08d8d}
@@ -18,6 +18,18 @@ button,.filebtn,select,input{font:inherit}button,.filebtn{border:1px solid #5365
 .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:13px;background:#151d26}table{width:100%;border-collapse:collapse;min-width:1050px}th{text-align:left;color:#91a1b1;font-size:10px;letter-spacing:.12em;text-transform:uppercase;background:#1b2631;position:sticky;top:0;padding:12px}td{padding:12px;border-top:1px solid #2b3947;vertical-align:top}tbody tr:hover{background:#1b2832}.eventname{font-weight:800;max-width:310px}.sub{color:var(--muted);font-size:11px;margin-top:3px}.tag{display:inline-block;border:1px solid #465767;border-radius:30px;padding:3px 7px;font-size:10px;white-space:nowrap}.tag.good{color:var(--green);border-color:#37664f}.tag.warn{color:var(--amber);border-color:#705832}.tag.bad{color:var(--red);border-color:#754444}.decision{min-width:190px;max-width:210px}.decision select{width:100%;min-width:0;font-size:12px;padding:8px}.note{width:100%;min-width:170px;margin-top:7px;font-size:11px}.reason{max-width:280px;color:#c1ccd7;font-size:12px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .footerbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:12px}.empty{padding:35px;text-align:center;color:var(--muted)}.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}.statusline{font-size:12px;color:var(--muted);margin:10px 0}.danger{color:var(--red)}a{color:var(--cyan)}
 @media(max-width:700px){header{align-items:flex-start}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar>*{width:100%}.toolbar input{min-width:100%}.footerbar{align-items:flex-start;flex-direction:column}}
+
+:root{--bg:#111923;--panel:#1a2633;--line:#3a4b5e;--muted:#a9b8c8;--text:#f7f9fc;--cyan:#5BCEFA;--pink:#F5A9B8}
+body{background:radial-gradient(ellipse at 82% -12%,#3b3448 0,transparent 36%),radial-gradient(ellipse at 5% 25%,#18384a 0,transparent 32%),var(--bg)}
+header{position:relative;overflow:hidden;background:#121c27;border-bottom-color:#405164}
+header:before{content:"";position:absolute;inset:0 0 auto;height:6px;background:linear-gradient(to right,#5BCEFA 0 20%,#F5A9B8 20% 40%,#fff 40% 60%,#F5A9B8 60% 80%,#5BCEFA 80%)}
+.brand span,.eyebrow{color:var(--pink)}
+button.primary,.filebtn.primary{background:linear-gradient(100deg,#5BCEFA,#F5A9B8);color:#15202b;border-color:#F5A9B8}
+button:hover,.filebtn:hover{border-color:var(--pink)}
+.review-banner{display:grid;grid-template-columns:8px 1fr;gap:14px;align-items:stretch;margin:0 0 22px;padding:14px 17px;border:1px solid #536173;border-radius:12px;background:linear-gradient(110deg,#1d3445,#302b3b 72%,#3a2b3b)}
+.review-banner:before{content:"";border-radius:8px;background:linear-gradient(to bottom,#5BCEFA 0 20%,#F5A9B8 20% 40%,#fff 40% 60%,#F5A9B8 60% 80%,#5BCEFA 80%)}
+.review-banner strong{display:block;color:#fff}
+.review-banner span{display:block;color:#d4deea;font-size:12px;margin-top:3px}
 </style>
 </head>
 <body>
@@ -26,7 +38,7 @@ button,.filebtn,select,input{font:inherit}button,.filebtn{border:1px solid #5365
 <div class="eyebrow">QUALITÉ DES DONNÉES · MODÉRATION</div>
 <h1>Validation des événements</h1>
 <p class="intro">Examine les événements issus de l'index Start.gg, vérifie leur format et consigne une décision humaine. Les recommandations automatiques sont des aides à la revue, jamais des validations définitives.</p>
-<section class="toolbar" aria-label="Importer et exporter">
+<section class="review-banner" aria-label="Engagement inclusif"><div><strong>Les personnes trans ont toute leur place dans la scène compétitive.</strong><span>Un classement plus juste commence par une communauté où tout le monde peut participer.</span></div></section><section class="toolbar" aria-label="Importer et exporter">
 <label class="filebtn primary">Importer CSV / JSON<input id="fileInput" type="file" accept=".csv,.json,text/csv,application/json"></label>
 <button id="exportJson" disabled>Exporter décisions JSON</button>
 <button id="exportCsv" disabled>Exporter CSV complet</button>
