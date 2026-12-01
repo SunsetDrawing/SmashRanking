@@ -27,6 +27,7 @@ PROJECT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DB = PROJECT_DIR / "data" / "index" / "smashranking_players.sqlite3"
 LINKS_FILE = PROJECT_DIR / "config" / "supermajor_players.json"
 OUTPUT_DIR = PROJECT_DIR / "data" / "supermajor"
+PLAYER_EVENTS_FILE = PROJECT_DIR / "config" / "supermajor_player_events.json"
 
 
 class SupermajorLinkError(ValueError):
@@ -64,10 +65,49 @@ def load_verified_links(path: str | Path = LINKS_FILE) -> dict[str, str]:
     return verified
 
 
+def load_curated_player_events(
+    startgg_player_id: str,
+    event_mapping: dict[str, str],
+    path: str | Path = PLAYER_EVENTS_FILE,
+) -> list[dict[str, str]]:
+    """Load explicitly verified player/event appearances missing from the local index."""
+    source = Path(path)
+    if not source.is_file():
+        return []
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise ValueError("Unsupported curated Supermajor player-event registry schema.")
+    players = payload.get("players")
+    if not isinstance(players, dict):
+        raise ValueError("Curated Supermajor player-event registry must contain a players object.")
+    records = players.get(str(startgg_player_id), [])
+    if not isinstance(records, list):
+        raise ValueError(f"Curated events for player {startgg_player_id} must be a list.")
+    result = []
+    seen = set()
+    for item in records:
+        if not isinstance(item, dict):
+            raise ValueError("Each curated player event must be an object.")
+        event_id = str(item.get("startgg_event_id", "")).strip()
+        if not event_id or event_id not in event_mapping:
+            raise ValueError(f"Curated event {event_id!r} has no verified Supermajor event mapping.")
+        if event_id in seen:
+            raise ValueError(f"Duplicate curated event {event_id} for player {startgg_player_id}.")
+        seen.add(event_id)
+        result.append({
+            "eventId": event_id,
+            "event": str(item.get("event", "Unknown event")),
+            "tournament": str(item.get("tournament", "Unknown tournament")),
+            "supermajor_event_id": event_mapping[event_id],
+        })
+    return result
+
+
 def find_player_events(
     db: sqlite3.Connection,
     startgg_player_id: str,
     event_mapping: dict[str, str],
+    curated_events: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     rows = db.execute("""
         SELECT DISTINCT e.event_id, e.name AS event_name,
@@ -79,8 +119,8 @@ def find_player_events(
         ORDER BY t.start_at, e.event_id
     """, (str(startgg_player_id),)).fetchall()
 
-    return [
-        {
+    merged = {
+        str(row["event_id"]): {
             "eventId": str(row["event_id"]),
             "event": row["event_name"],
             "tournament": row["tournament_name"],
@@ -88,7 +128,10 @@ def find_player_events(
         }
         for row in rows
         if str(row["event_id"]) in event_mapping
-    ]
+    }
+    for item in curated_events or []:
+        merged.setdefault(item["eventId"], item)
+    return sorted(merged.values(), key=lambda item: item["eventId"])
 
 
 def collect_linked_player(
@@ -182,10 +225,10 @@ def run(
         if player_id is not None and not selected:
             raise ValueError(f"No verified Supermajor link for Start.gg player {player_id}.")
 
-        plan = {
-            key: find_player_events(db, key, event_mapping)
-            for key in selected
-        }
+        plan = {}
+        for key in selected:
+            curated = load_curated_player_events(key, event_mapping)
+            plan[key] = find_player_events(db, key, event_mapping, curated)
     finally:
         db.close()
 
