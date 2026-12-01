@@ -47,6 +47,7 @@ jobs:
             smashranking-player-index-v1-
       - name: Validate local index and verified identity
         run: |
+          set -euo pipefail
           if [ ! -s data/index/smashranking_players.sqlite3 ]; then
             echo "Start.gg SQLite index unavailable. Run the Start.gg player index pilot first." >&2
             exit 1
@@ -61,6 +62,7 @@ jobs:
           STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
           TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
         run: |
+          set -euo pipefail
           if [ -z "$STARTGG_TOKEN" ]; then
             echo "Missing repository Actions secret: STARTGG_TOKEN" >&2
             exit 1
@@ -99,6 +101,7 @@ jobs:
           SUPERMAJOR_ORIGIN: ${{ secrets.SUPERMAJOR_ORIGIN }}
           SUPERMAJOR_REFERER: ${{ secrets.SUPERMAJOR_REFERER }}
         run: |
+          set -euo pipefail
           for name in SUPERMAJOR_API_KEY SUPERMAJOR_AUTHORIZATION SUPERMAJOR_ORIGIN SUPERMAJOR_REFERER; do
             if [ -z "${!name}" ]; then
               echo "Missing repository Actions secret: $name" >&2
@@ -113,6 +116,7 @@ jobs:
         env:
           TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
         run: |
+          set -euo pipefail
           python -m collectors.supermajor_normalize \
             --input "data/supermajor/${{ inputs.startgg_player_id }}.json" \
             --output "data/processed/supermajor/${{ inputs.startgg_player_id }}.json" | tee -a supermajor-pilot-report.txt
@@ -141,6 +145,7 @@ jobs:
       - name: Publish pilot summary
         if: always()
         run: |
+          set -euo pipefail
           if [ -f supermajor-pilot-report.txt ]; then
             {
               echo "## Supermajor verified-player pilot"
