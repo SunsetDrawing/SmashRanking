@@ -43,3 +43,27 @@ def test_event_review_workbench_never_automatically_approves_events():
     assert "ranking_approved" in html
     assert "jamais des validations définitives" in html
     assert "aucune donnée" not in html.lower() or "aucune donnée chargée" in html.lower()
+
+
+def test_player_search_has_accessible_live_suggestions():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert 'role="combobox"' in html
+    assert 'role="listbox"' in html
+    assert 'aria-autocomplete="list"' in html
+    assert 'id="suggestions"' in html
+    assert 'addEventListener("input", scheduleSuggestions)' in html
+
+
+def test_player_search_debounces_and_cancels_stale_requests():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert "setTimeout(() => loadSuggestions(query), 250)" in html
+    assert "suggestionController.abort()" in html
+    assert 'query.length < 2' in html
+
+
+def test_player_suggestions_support_keyboard_selection():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert 'event.key === "ArrowDown"' in html
+    assert 'event.key === "ArrowUp"' in html
+    assert 'event.key === "Enter"' in html
+    assert 'event.key === "Escape"' in html
