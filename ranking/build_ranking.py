@@ -2,6 +2,8 @@
 import json
 import csv
 
+from ranking.rank_profiles import load_rank_profiles, resolve_rank_multiplier
+
 from config.settings import (
     EVENT_ENTRANTS_FILE,
     SUPERMAJOR_FILE,
@@ -12,11 +14,6 @@ from config.settings import (
 # ============================================================
 # CONFIGURATION
 # ============================================================
-
-RANK_MULTIPLIERS = {
-    "C": 1.50,
-    "D": 1.25,
-}
 
 CATEGORY_MULTIPLIERS = {
     "STANDARD": 1.00,
@@ -149,6 +146,8 @@ def build_ranking(
     ranking_json_file=None,
     ranking_csv_file=None,
     export=True,
+    rank_profile_name=None,
+    rank_profile_file=None,
 ):
     """Build one player's ranking from explicitly supplied input files.
 
@@ -160,6 +159,12 @@ def build_ranking(
     supermajor_file = supermajor_file or SUPERMAJOR_FILE
     ranking_json_file = ranking_json_file or RANKING_JSON_FILE
     ranking_csv_file = ranking_csv_file or RANKING_CSV_FILE
+
+    rank_config = load_rank_profiles(rank_profile_file)
+    selected_profile_name = rank_profile_name or rank_config["default_profile"]
+    if selected_profile_name not in rank_config["profiles"]:
+        raise ValueError(f"Unknown rank profile: {selected_profile_name}")
+    rank_profile = rank_config["profiles"][selected_profile_name]
 
     startgg_events = load_json(startgg_file)
     supermajor_events = load_json(supermajor_file)
@@ -256,7 +261,9 @@ def build_ranking(
 
         excluded = classification.startswith("EXCLUDED")
 
-        rank_multiplier = RANK_MULTIPLIERS.get(rank, 1.0)
+        rank_multiplier, rank_status = resolve_rank_multiplier(
+            rank, rank_profile
+        )
 
         category_multiplier = CATEGORY_MULTIPLIERS.get(
             classification,
@@ -316,6 +323,11 @@ def build_ranking(
 
         anomalies = []
 
+        if rank_status == "UNCONFIGURED":
+            anomalies.append("RANK_MULTIPLIER_UNCONFIGURED")
+        elif rank_status == "UNKNOWN":
+            anomalies.append("UNKNOWN_TOURNAMENT_RANK")
+
         if sm is None:
             anomalies.append("SUPERMAJOR_ABSENT")
 
@@ -364,6 +376,8 @@ def build_ranking(
 
             "rank": rank,
             "rank_multiplier": rank_multiplier,
+            "rank_status": rank_status,
+            "rank_profile": selected_profile_name,
             "category_multiplier": category_multiplier,
 
             "is_online": is_online,
@@ -483,6 +497,11 @@ def build_ranking(
     # RÉCAPITULATIF
     # ========================================================
 
+    unconfigured_rank_count = sum(
+        1 for result in results
+        if result["rank_status"] in {"UNCONFIGURED", "UNKNOWN"}
+    )
+
     excluded_count = sum(
         1
         for result in results
@@ -494,6 +513,7 @@ def build_ranking(
     print(f"Événements récupérés : {len(results)}")
     print(f"Événements classés : {len(ranked)}")
     print(f"Événements exclus : {excluded_count}")
+    print(f"Rangs sans multiplicateur configuré ou inconnus : {unconfigured_rank_count}")
 
     print(f"Points de placement : {total_placement:.2f}")
     print(f"Points UF : {total_uf}")
