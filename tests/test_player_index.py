@@ -62,7 +62,7 @@ def test_tournament_query_is_game_scoped_and_paginated():
     }
     assert "videogameIds" in session.calls[0]["query"]
     assert "past: true" in session.calls[0]["query"]
-    assert `sortBy: "endAt desc"` in session.calls[0]["query"]
+    assert 'sortBy: "endAt desc"' in session.calls[0]["query"]
 
 
 def test_event_participants_are_paginated_and_include_player_identity():
