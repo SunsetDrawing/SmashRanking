@@ -103,20 +103,16 @@ def test_build_ranking_uses_conservative_participant_count(
         "placement": 10,
         "isOnline": False,
     }])
-    supermajor = write_json(tmp_path / "supermajor.json", (
-        [{
-            "startgg_event_id": "200",
-            "event": {
-                "online": False,
-                "defacto_tier": {"tier": "D"},
-                "num_entrants": supermajor_count,
-            },
-            "player": {"placement": 10},
-            "matches": [],
-        }]
-        if supermajor_count is not None
-        else []
-    ))
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "200",
+        "event": {
+            "online": False,
+            "defacto_tier": {"tier": "D"},
+            "num_entrants": supermajor_count,
+        },
+        "player": {"placement": 10},
+        "matches": [],
+    }])
 
     result = build_ranking(
         startgg_file=startgg,
