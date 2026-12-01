@@ -105,3 +105,15 @@ Les modifications du moteur de scoring doivent être accompagnées d'une proposi
 ## Licence
 
 SmashRanking est distribué sous licence [MIT](LICENSE).
+
+## Audit conservateur des événements
+
+L'index Start.gg conserve volontairement tous les formats de tournoi Ultimate. Pour préparer les classements sans mélanger les formats, un audit en lecture seule permet de produire des étiquettes heuristiques et des listes de vérification :
+
+```bash
+python -m analysis.event_audit --db data/index/smashranking_players.sqlite3 --output-dir exports/event-audit
+```
+
+Le script génère `event-audit.json`, `event-audit.csv` et `tournament-review.csv`. Il distingue les formats identifiables (Singles, Doubles, Squad Strike, Ladder, Redemption, Amateur et listes d'attente) et laisse les noms ambigus en `unknown`. Il signale aussi les noms de tournois évoquant une annulation, les dates manquantes/incohérentes et les durées supérieures à 14 jours.
+
+**Important :** ces catégories reposent sur les noms et constituent des aides à la revue, pas une preuve officielle du format ni une règle d'éligibilité. Aucun événement ou joueur n'est supprimé, aucune donnée brute n'est modifiée et aucun score n'est calculé ou changé. Les décisions d'éligibilité Singles devront être définies séparément avant leur application au classement.
