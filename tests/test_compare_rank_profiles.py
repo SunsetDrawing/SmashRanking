@@ -63,12 +63,15 @@ def test_comparison_runs_both_profiles_without_overwriting_ranking_exports(tmp_p
         )
 
         event = report["events"][0]
-        assert report["summary"]["baseline_total"] == 49.0
-        assert report["summary"]["candidate_total"] == 67.85
-        assert report["summary"]["score_delta"] == 18.85
+        assert report["summary"]["baseline_total"] == 47.0
+        assert report["summary"]["candidate_total"] == 64.55
+        assert report["summary"]["score_delta"] == 17.55
         assert event["uf_points"] == 20
         assert event["participants_startgg"] == 32
         assert event["participants_supermajor"] == 30
+        assert event["participants_used"] == 30
+        assert event["participants_source"] == "minimum_both"
+        assert event["participants_delta"] == 2
         assert "NOMBRE_PARTICIPANTS_DIFFERENT" in event["anomalies"]
         assert (tmp_path / "out" / "rank_profile_comparison_2026.json").is_file()
         csv_text = (tmp_path / "out" / "rank_profile_comparison_2026.csv").read_text(
