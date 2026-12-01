@@ -295,3 +295,48 @@ def test_legacy_event_table_gets_metadata_columns(tmp_path):
     columns = {row["name"] for row in db.execute("PRAGMA table_info(events)")}
     assert {"num_entrants", "entrant_size_min"}.issubset(columns)
     db.close()
+
+
+def test_public_search_export_contains_linked_players_only(tmp_path):
+    import json
+    from collectors.export_player_search import export_index
+    from collectors.player_index import open_database, upsert_tournament, upsert_participant
+
+    db_path = tmp_path / "players.sqlite3"
+    db = open_database(db_path)
+    upsert_tournament(db, {
+        "id": 1, "name": "Weekly", "startAt": 1793404800, "endAt": 1793404800,
+        "events": [{"id": 99, "name": "Ultimate Singles"}],
+    })
+    upsert_participant(db, "99", {
+        "entrant": {"id": 10},
+        "participant": {
+            "id": 20, "gamerTag": "HistoricalTag",
+            "player": {"id": 30, "gamerTag": "CurrentTag", "prefix": "ABC"},
+            "user": {"id": 40, "slug": "user/example"},
+        },
+    })
+    upsert_participant(db, "99", {
+        "entrant": {"id": 11},
+        "participant": {"id": 21, "gamerTag": "Unlinked"},
+    })
+    db.commit()
+    db.close()
+
+    output = tmp_path / "public" / "player-index.json"
+    assert export_index(db_path, output) == 1
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["count"] == 1
+    assert payload["players"][0]["tag"] == "CurrentTag"
+    assert payload["players"][0]["startgg_player_id"] == "30"
+    assert payload["players"][0]["startgg_user_id"] == "40"
+    assert payload["players"][0]["startgg_profile_url"] == "https://www.start.gg/user/example"
+    assert payload["players"][0]["event_count"] == 1
+    assert "Unlinked" not in output.read_text(encoding="utf-8")
+
+
+def test_public_search_export_requires_existing_database(tmp_path):
+    from collectors.export_player_search import export_index
+    with pytest.raises(FileNotFoundError):
+        export_index(tmp_path / "missing.sqlite3", tmp_path / "index.json")
