@@ -1,0 +1,14 @@
+{
+  "default_profile": "legacy",
+  "profiles": {
+    "legacy": {
+      "description": "Historical SmashRanking scoring profile. Only C and D ranks receive multipliers.",
+      "recognized_ranks": ["D", "C", "B", "B+", "A", "A+", "S", "S+"],
+      "multipliers": {
+        "D": 1.25,
+        "C": 1.5
+      },
+      "unconfigured_rank_policy": "neutral_with_warning"
+    }
+  }
+}
