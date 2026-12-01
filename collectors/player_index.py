@@ -30,13 +30,14 @@ query IndexUltimateTournaments($page: Int!, $perPage: Int!, $videogameId: ID!) {
     page: $page
     perPage: $perPage
     sortBy: "endAt desc"
-    filter: { past: true, videogameIds: [$videogameId] }
+    filter: { past: true, videogameIds: [$videogameId], countryCode: $countryCode }
   }) {
     pageInfo { total totalPages page perPage }
     nodes {
       id
       name
       slug
+      countryCode
       startAt
       endAt
       events(filter: { videogameId: [$videogameId] }) {
@@ -170,6 +171,7 @@ class StartGGClient:
         videogame_id: int = ULTIMATE_VIDEOGAME_ID,
         per_page: int = DEFAULT_PAGE_SIZE,
         max_tournaments: int | None = None,
+        country_code: str | None = None,
     ) -> Iterator[dict[str, Any]]:
         if not 1 <= per_page <= MAX_PAGE_SIZE:
             raise ValueError(f"per_page must be between 1 and {MAX_PAGE_SIZE}.")
@@ -182,6 +184,7 @@ class StartGGClient:
                 "page": page,
                 "perPage": per_page,
                 "videogameId": str(videogame_id),
+                "countryCode": country_code.upper() if country_code else None,
             })
             connection = data.get("tournaments")
             if not isinstance(connection, dict):
@@ -252,6 +255,7 @@ def open_database(path: str | Path) -> sqlite3.Connection:
       slug TEXT,
       start_at INTEGER,
       end_at INTEGER,
+      country_code TEXT,
       indexed_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS events (
@@ -294,7 +298,12 @@ def open_database(path: str | Path) -> sqlite3.Connection:
     CREATE INDEX IF NOT EXISTS idx_appearances_event ON player_appearances(event_id);
     CREATE INDEX IF NOT EXISTS idx_unresolved_tag ON unresolved_participants(event_tag COLLATE NOCASE);
     """)
-    # Backward-compatible migration for databases created before event metadata.
+    # Backward-compatible migrations for databases created before event metadata.
+    tournament_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(tournaments)")
+    }
+    if "country_code" not in tournament_columns:
+        connection.execute("ALTER TABLE tournaments ADD COLUMN country_code TEXT")
     event_columns = {
         row["name"] for row in connection.execute("PRAGMA table_info(events)")
     }
@@ -315,16 +324,17 @@ def upsert_tournament(db: sqlite3.Connection, tournament: dict[str, Any]) -> Non
         raise StartGGError("A tournament is missing its id.")
     now = _utc_now()
     db.execute("""
-      INSERT INTO tournaments(tournament_id, name, slug, start_at, end_at, indexed_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO tournaments(tournament_id, name, slug, start_at, end_at, country_code, indexed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(tournament_id) DO UPDATE SET
         name=excluded.name, slug=excluded.slug,
         start_at=excluded.start_at, end_at=excluded.end_at,
+        country_code=COALESCE(excluded.country_code, tournaments.country_code),
         indexed_at=excluded.indexed_at
     """, (
         str(tournament_id), tournament.get("name") or "Unknown tournament",
         tournament.get("slug"), tournament.get("startAt"),
-        tournament.get("endAt"), now,
+        tournament.get("endAt"), tournament.get("countryCode"), now,
     ))
     for event in tournament.get("events") or []:
         event_id = event.get("id")
@@ -465,6 +475,7 @@ def collect_index(
     db: sqlite3.Connection,
     per_page: int = DEFAULT_PAGE_SIZE,
     max_tournaments: int | None = None,
+    country_code: str | None = None,
 ) -> CollectionStats:
     tournaments_seen = events_seen = entrant_pages = 0
     participants_seen = linked_players_seen = unresolved = 0
@@ -477,7 +488,8 @@ def collect_index(
     new_players_seen: set[str] = set()
 
     for tournament in client.iter_tournaments(
-        per_page=per_page, max_tournaments=max_tournaments
+        per_page=per_page, max_tournaments=max_tournaments,
+        country_code=country_code,
     ):
         start_at = tournament.get("startAt")
         end_at = tournament.get("endAt")
@@ -550,6 +562,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--per-page", type=int, default=DEFAULT_PAGE_SIZE)
     parser.add_argument("--max-tournaments", type=int, default=None,
                         help="Limit the run for a small pilot; omit for full pagination.")
+    parser.add_argument("--country-code", default=None,
+                        help="Restrict discovery to a Start.gg tournament country (ISO 3166-1 alpha-2, e.g. FR).")
     args = parser.parse_args(argv)
 
     token = os.getenv("STARTGG_TOKEN")
@@ -563,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
             StartGGClient(token), db,
             per_page=args.per_page,
             max_tournaments=args.max_tournaments,
+            country_code=args.country_code,
         )
     except (StartGGError, ValueError, sqlite3.Error) as exc:
         print(f"Index collection failed: {exc}", file=sys.stderr)
@@ -571,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
         db.close()
 
     print("Start.gg player index collection complete")
+    print(f"Tournament country filter: {args.country_code.upper() if args.country_code else 'ALL'}")
     print(f"Completed tournaments indexed: {stats.tournaments_seen}")
     print(f"Invalid/future tournaments pruned from cache: {stats.invalid_tournaments_pruned}")
     print(f"Ultimate events: {stats.events_seen}")
