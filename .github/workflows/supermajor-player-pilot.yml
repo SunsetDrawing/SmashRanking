@@ -18,7 +18,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: supermajor-verified-player-pilot
@@ -173,6 +173,46 @@ jobs:
           print(f"JSON report: {report['output']['json']}")
           print(f"CSV report: {report['output']['csv']}")
           PY
+      - name: Publish durable player archives
+        if: inputs.mode == 'collect'
+        env:
+          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
+        run: |
+          set -euo pipefail
+          PLAYER_FOLDER=$(python - <<'PY'
+          import os
+          from urllib.parse import quote
+          from config.players import load_players
+          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
+          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
+          if len(players) != 1:
+              raise SystemExit(f"Expected exactly one configured player for ID {player_id}")
+          print(quote(players[0].tag, safe="-_"))
+          PY
+          )
+          mkdir -p "$RUNNER_TEMP/player-archive"
+          cp -R "data/players/$PLAYER_FOLDER" "$RUNNER_TEMP/player-archive/"
+          git fetch origin data-archives:refs/remotes/origin/data-archives || true
+          if git show-ref --verify --quiet refs/remotes/origin/data-archives; then
+            git worktree add "$RUNNER_TEMP/archive-worktree" origin/data-archives
+            git -C "$RUNNER_TEMP/archive-worktree" checkout -B data-archives origin/data-archives
+          else
+            git worktree add --detach "$RUNNER_TEMP/archive-worktree" HEAD
+            git -C "$RUNNER_TEMP/archive-worktree" checkout --orphan data-archives
+            git -C "$RUNNER_TEMP/archive-worktree" rm -rf . || true
+          fi
+          mkdir -p "$RUNNER_TEMP/archive-worktree/data/players"
+          rm -rf "$RUNNER_TEMP/archive-worktree/data/players/$PLAYER_FOLDER"
+          cp -R "$RUNNER_TEMP/player-archive/$PLAYER_FOLDER" "$RUNNER_TEMP/archive-worktree/data/players/"
+          git -C "$RUNNER_TEMP/archive-worktree" add -f "data/players/$PLAYER_FOLDER"
+          git -C "$RUNNER_TEMP/archive-worktree" config user.name "github-actions[bot]"
+          git -C "$RUNNER_TEMP/archive-worktree" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git -C "$RUNNER_TEMP/archive-worktree" diff --cached --quiet; then
+            echo "Les archives publiées sont déjà à jour."
+          else
+            git -C "$RUNNER_TEMP/archive-worktree" commit -m "Update player archives: $PLAYER_FOLDER"
+            git -C "$RUNNER_TEMP/archive-worktree" push origin data-archives
+          fi
       - name: Publish pilot summary
         if: always()
         run: |
