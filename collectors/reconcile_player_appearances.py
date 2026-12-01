@@ -61,6 +61,15 @@ def _fetch_event_page(session: requests.Session, event_id: str, page: int) -> di
     raise RuntimeError(f"Impossible de récupérer l'événement {event_id}.")
 
 
+def _resolve_num_entrants(event_num_entrants: Any, page_total: Any, entrants_seen: int) -> Any:
+    """Resolve a complete entrant count, falling back to fully paginated nodes."""
+    if event_num_entrants is not None:
+        return event_num_entrants
+    if page_total is not None:
+        return page_total
+    return entrants_seen if entrants_seen > 0 else None
+
+
 def reconcile_indexed_appearances(
     player_id: str | int,
     year: int,
@@ -165,10 +174,8 @@ def reconcile_indexed_appearances(
                     "entrantName": entrant.get("name"),
                     "seed": None,
                     "placement": (entrant.get("standing") or {}).get("placement"),
-                    "numEntrants": (
-                        event_meta.get("numEntrants")
-                        if event_meta.get("numEntrants") is not None
-                        else entrant_total if entrant_total is not None else entrants_seen
+                    "numEntrants": _resolve_num_entrants(
+                        event_meta.get("numEntrants"), entrant_total, entrants_seen
                     ),
                     "isOnline": (
                         event_meta.get("isOnline")
