@@ -14,6 +14,13 @@
       "status": "verified",
       "verification_source": "Supermajor public player profile and Start.gg player-index identity",
       "notes": "Glutonny — Start.gg player ID 6122, linked to Supermajor player S6122."
+    },
+    {
+      "startgg_player_id": "222927",
+      "supermajor_player_id": "S222927",
+      "status": "verified",
+      "verification_source": "Start.gg public profile slug 3f297e74 and Supermajor public player profile",
+      "notes": "MkLeo — Start.gg player ID 222927, linked to Supermajor player S222927."
     }
   ]
 }
