@@ -1,6 +1,7 @@
 """Reconcile user.events collection with appearances in the persistent player index."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -70,13 +71,82 @@ def _resolve_num_entrants(event_num_entrants: Any, page_total: Any, entrants_see
     return entrants_seen if entrants_seen > 0 else None
 
 
+def load_supermajor_fallbacks(
+    path: str | Path,
+    expected_player_id: str,
+) -> dict[str, dict[str, Any]]:
+    """Load placements/counts only from a validated Supermajor player export."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"Export Supermajor introuvable : {source}")
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise RuntimeError("Schéma d'export Supermajor invalide.")
+    if payload.get("source") != "supermajor":
+        raise RuntimeError("Source inattendue pour l'export Supermajor.")
+    if str(payload.get("supermajor_player_id")) != str(expected_player_id):
+        raise RuntimeError("L'identifiant joueur de l'export Supermajor ne correspond pas.")
+    events = payload.get("events")
+    if not isinstance(events, list):
+        raise RuntimeError("La liste d'événements Supermajor est absente ou invalide.")
+
+    fallbacks: dict[str, dict[str, Any]] = {}
+    for item in events:
+        if not isinstance(item, dict):
+            raise RuntimeError("Un événement Supermajor n'est pas un objet.")
+        startgg_event_id = str(item.get("startgg_event_id", "")).strip()
+        supermajor_event_id = str(item.get("supermajor_event_id", "")).strip()
+        event = item.get("event") or {}
+        player = item.get("player") or {}
+        if not startgg_event_id or not supermajor_event_id:
+            raise RuntimeError("Un événement Supermajor ne possède pas ses deux identifiants.")
+        if str(event.get("event_id")) != supermajor_event_id:
+            raise RuntimeError(f"Identifiant d'événement Supermajor incohérent pour {startgg_event_id}.")
+        if str(player.get("player_id")) != str(expected_player_id):
+            raise RuntimeError(f"L'événement {startgg_event_id} appartient à un autre joueur Supermajor.")
+        if str(player.get("event_id")) != supermajor_event_id:
+            raise RuntimeError(f"L'identifiant d'événement du joueur est incohérent pour {startgg_event_id}.")
+        if startgg_event_id in fallbacks:
+            raise RuntimeError(f"Événement Supermajor dupliqué : {startgg_event_id}.")
+        fallbacks[startgg_event_id] = {
+            "placement": player.get("placement"),
+            "numEntrants": event.get("num_entrants"),
+            "supermajor_event_id": supermajor_event_id,
+        }
+    return fallbacks
+
+
+def apply_supermajor_fallback(
+    record: dict[str, Any],
+    fallback: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Fill only missing Start.gg fields, preserving source provenance."""
+    merged = dict(record)
+    if fallback is None:
+        return merged
+    if merged.get("placement") is None and fallback.get("placement") is not None:
+        merged["placement"] = fallback["placement"]
+        merged["placement_source"] = "supermajor"
+    elif merged.get("placement") is not None:
+        merged.setdefault("placement_source", "startgg")
+    if merged.get("numEntrants") is None and fallback.get("numEntrants") is not None:
+        merged["numEntrants"] = fallback["numEntrants"]
+        merged["numEntrants_source"] = "supermajor"
+    elif merged.get("numEntrants") is not None:
+        merged.setdefault("numEntrants_source", "startgg")
+    merged["supermajor_event_id"] = fallback.get("supermajor_event_id")
+    return merged
+
+
 def reconcile_indexed_appearances(
     player_id: str | int,
     year: int,
     index_db: str | Path,
     records: list[dict[str, Any]],
+    supermajor_file: str | Path | None = None,
+    supermajor_player_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Append validated missing event registrations identified by player.id."""
+    """Reconcile indexed appearances, using verified Supermajor data for missing fields."""
     if not STARTGG_TOKEN:
         raise RuntimeError("STARTGG_TOKEN absent de la configuration.")
     db_path = Path(index_db)
@@ -99,7 +169,15 @@ def reconcile_indexed_appearances(
     finally:
         db.close()
 
-    by_event = {str(item["eventId"]): item for item in records}
+    supermajor_fallbacks = {}
+    if supermajor_file is not None:
+        if not supermajor_player_id:
+            raise ValueError("supermajor_player_id est requis avec supermajor_file.")
+        supermajor_fallbacks = load_supermajor_fallbacks(
+            supermajor_file, supermajor_player_id
+        )
+
+    by_event = {str(item["eventId"]): dict(item) for item in records}
     targets = []
     for event_id, tournament_name, start_at in indexed:
         if start_at is None:
@@ -107,12 +185,13 @@ def reconcile_indexed_appearances(
         if datetime.fromtimestamp(int(start_at), timezone.utc).year != year:
             continue
         event_id = str(event_id)
-        if event_id not in by_event:
+        existing = by_event.get(event_id)
+        if existing is None or existing.get("placement") is None or existing.get("numEntrants") is None:
             targets.append((event_id, tournament_name))
 
     if not targets:
-        print("Index reconciliation: no missing indexed appearances.")
-        return records
+        print("Index reconciliation: no missing or incomplete indexed appearances.")
+        return list(by_event.values())
 
     session = requests.Session()
     session.headers.update({
@@ -167,15 +246,21 @@ def reconcile_indexed_appearances(
     
                 entrant = matches[0]
                 record = {
+                    **(by_event.get(event_id) or {}),
                     "eventId": event_id,
                     "tournament": tournament.get("name") or indexed_tournament,
                     "event": event_meta.get("name"),
                     "entrantId": entrant.get("id"),
                     "entrantName": entrant.get("name"),
                     "seed": None,
-                    "placement": (entrant.get("standing") or {}).get("placement"),
-                    "numEntrants": _resolve_num_entrants(
-                        event_meta.get("numEntrants"), entrant_total, entrants_seen
+                    "placement": (
+                        (entrant.get("standing") or {}).get("placement")
+                        if (entrant.get("standing") or {}).get("placement") is not None
+                        else (by_event.get(event_id) or {}).get("placement")
+                    ),
+                    "numEntrants": (
+                        _resolve_num_entrants(event_meta.get("numEntrants"), entrant_total, entrants_seen)
+                        or (by_event.get(event_id) or {}).get("numEntrants")
                     ),
                     "isOnline": (
                         event_meta.get("isOnline")
@@ -185,11 +270,12 @@ def reconcile_indexed_appearances(
                     "videogame": videogame.get("name"),
                     "recovered_from_player_index": True,
                 }
+                record = apply_supermajor_fallback(record, supermajor_fallbacks.get(event_id))
                 if record["placement"] is None:
                     raise RuntimeError(
                         f"Événement {event_id}: placement absent pour l'inscription "
                         f"{record['entrantName']!r} (entrant.id={record['entrantId']}). "
-                        "Start.gg ne fournit pas de standing exploitable."
+                        "Start.gg et Supermajor ne fournissent pas de placement exploitable."
                     )
                 if record["numEntrants"] is None or int(record["numEntrants"]) < 1:
                     raise RuntimeError(
@@ -200,8 +286,10 @@ def reconcile_indexed_appearances(
                     )
                 recovered.append(record)
                 print(
-                    f"Index reconciliation: recovered {event_id} "
-                    f"({record['event']}) — {record['placement']}/{record['numEntrants']}"
+                    f"Index reconciliation: reconciled {event_id} "
+                    f"({record['event']}) — {record['placement']}/{record['numEntrants']} "
+                    f"[placement={record.get('placement_source', 'startgg')}, "
+                    f"participants={record.get('numEntrants_source', 'startgg')}]"
                 )
             except Exception as exc:
                 failures.append((event_id, str(exc)))
@@ -215,7 +303,10 @@ def reconcile_indexed_appearances(
         summary = "; ".join(event_id + ": " + message for event_id, message in failures)
         raise RuntimeError("Incomplete index reconciliation: " + summary)
 
-    merged = records + recovered
+    merged_by_event = dict(by_event)
+    for record in recovered:
+        merged_by_event[str(record["eventId"])] = record
+    merged = list(merged_by_event.values())
     merged.sort(key=lambda item: str(item["eventId"]), reverse=True)
     ids = [str(item["eventId"]) for item in merged]
     if len(ids) != len(set(ids)):

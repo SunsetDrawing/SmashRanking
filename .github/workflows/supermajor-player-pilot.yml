@@ -56,43 +56,6 @@ jobs:
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ inputs.startgg_player_id }}" \
             --dry-run | tee supermajor-pilot-report.txt
-      - name: Collect player Start.gg event registrations
-        if: inputs.mode == 'collect'
-        env:
-          STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
-          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
-        run: |
-          set -euo pipefail
-          if [ -z "$STARTGG_TOKEN" ]; then
-            echo "Missing repository Actions secret: STARTGG_TOKEN" >&2
-            exit 1
-          fi
-          python - <<'PY' | tee -a supermajor-pilot-report.txt
-          import os
-          from config.players import load_players
-          from config.settings import RANKING_YEAR
-          from config.paths import get_player_paths
-          from collectors.event_entrants import collect_event_entrants, promote_player_candidate, save_json
-          from collectors.reconcile_player_appearances import reconcile_indexed_appearances
-
-          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
-          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
-          if len(players) != 1:
-              raise SystemExit(f"Expected exactly one configured player for ID {player_id}; found {len(players)}")
-          player = players[0]
-          records = collect_event_entrants(player=player, year=RANKING_YEAR)
-          paths = get_player_paths(player.tag, RANKING_YEAR)
-          records = reconcile_indexed_appearances(
-              player_id=player.startgg_player_id,
-              year=RANKING_YEAR,
-              index_db="data/index/smashranking_players.sqlite3",
-              records=records,
-          )
-          save_json(paths.event_entrants_candidate, records)
-          promote_player_candidate(player, year=RANKING_YEAR, confirm=True)
-          print(f"Start.gg events saved after reconciliation: {len(records)}")
-          print(f"Start.gg archive: {paths.event_entrants}")
-          PY
       - name: Collect Supermajor matches
         if: inputs.mode == 'collect'
         env:
@@ -111,6 +74,46 @@ jobs:
           python -m collectors.supermajor_index \
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ inputs.startgg_player_id }}" | tee -a supermajor-pilot-report.txt
+      - name: Collect player Start.gg event registrations
+        if: inputs.mode == 'collect'
+        env:
+          STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
+          TARGET_STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STARTGG_TOKEN" ]; then
+            echo "Missing repository Actions secret: STARTGG_TOKEN" >&2
+            exit 1
+          fi
+          python - <<'PY' | tee -a supermajor-pilot-report.txt
+          import os
+          from config.players import load_players
+          from config.settings import RANKING_YEAR
+          from config.paths import get_player_paths
+          from collectors.event_entrants import collect_event_entrants, promote_player_candidate, save_json
+          from collectors.reconcile_player_appearances import reconcile_indexed_appearances
+          from collectors.supermajor_index import load_verified_links
+
+          player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
+          players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
+          if len(players) != 1:
+              raise SystemExit(f"Expected exactly one configured player for ID {player_id}; found {len(players)}")
+          player = players[0]
+          records = collect_event_entrants(player=player, year=RANKING_YEAR)
+          paths = get_player_paths(player.tag, RANKING_YEAR)
+          records = reconcile_indexed_appearances(
+              player_id=player.startgg_player_id,
+              year=RANKING_YEAR,
+              index_db="data/index/smashranking_players.sqlite3",
+              records=records,
+              supermajor_file=f"data/supermajor/{player_id}.json",
+              supermajor_player_id=load_verified_links()[player_id],
+          )
+          save_json(paths.event_entrants_candidate, records)
+          promote_player_candidate(player, year=RANKING_YEAR, confirm=True)
+          print(f"Start.gg events saved after reconciliation: {len(records)}")
+          print(f"Start.gg archive: {paths.event_entrants}")
+          PY
       - name: Normalize Supermajor export for ranking
         if: inputs.mode == 'collect'
         env:
