@@ -556,20 +556,49 @@ def collect_event_entrants(player, year=None, reference_file=None):
 
 
 def main():
+    """Collect event registrations for a configured player profile.
+
+    Without CLI arguments, preserve the historical SUNSET/reference workflow.
+    For a new profile, use --player TAG and --promote to explicitly promote
+    the validated candidate into that player's isolated archive.
     """
-    Compatibilité temporaire avec l'ancien pipeline.
+    import argparse
 
-    Le pipeline historique continue de collecter SUNSET
-    et de comparer les données à l'ancienne archive officielle.
-    """
-
-    player = get_player("SUNSET")
-
-    return collect_event_entrants(
-        player=player,
-        year=RANKING_YEAR,
-        reference_file=EVENT_ENTRANTS_FILE,
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--player", help="Configured player tag.")
+    parser.add_argument("--year", type=int, default=RANKING_YEAR)
+    parser.add_argument(
+        "--promote",
+        action="store_true",
+        help="Promote the validated candidate to the player's archive.",
     )
+    args = parser.parse_args()
+
+    if not args.player:
+        if args.promote:
+            parser.error("--promote requires --player.")
+        player = get_player("SUNSET")
+        return collect_event_entrants(
+            player=player,
+            year=args.year,
+            reference_file=EVENT_ENTRANTS_FILE,
+        )
+
+    player = get_player(args.player)
+    results = collect_event_entrants(
+        player=player,
+        year=args.year,
+        reference_file=None,
+    )
+
+    if args.promote:
+        promote_player_candidate(
+            player=player,
+            year=args.year,
+            confirm=True,
+        )
+
+    return results
 
 
 if __name__ == "__main__":
