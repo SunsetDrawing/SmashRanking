@@ -10,7 +10,7 @@ from config.settings import RANKING_YEAR
 from ranking.build_ranking import build_ranking
 
 
-def build_player_ranking(player_tag: str, year: int | None = None):
+def build_player_ranking(\n    player_tag: str, year: int | None = None, rank_profile_name: str | None = None\n):
     """Calculate and export one player's ranking from their own archives."""
     if year is None:
         year = RANKING_YEAR
