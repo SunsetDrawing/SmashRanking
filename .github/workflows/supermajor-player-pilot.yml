@@ -72,6 +72,12 @@ jobs:
           python -m collectors.supermajor_index \
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ inputs.startgg_player_id }}" | tee -a supermajor-pilot-report.txt
+      - name: Normalize Supermajor export for ranking
+        if: inputs.mode == 'collect'
+        run: |
+          python -m collectors.supermajor_normalize \
+            --input "data/supermajor/${{ inputs.startgg_player_id }}.json" \
+            --output "data/processed/supermajor/${{ inputs.startgg_player_id }}.json" | tee -a supermajor-pilot-report.txt
       - name: Publish pilot summary
         if: always()
         run: |
@@ -93,6 +99,7 @@ jobs:
           name: smashranking-supermajor-pilot
           path: |
             data/supermajor/
+            data/processed/supermajor/
             supermajor-pilot-report.txt
           if-no-files-found: warn
           retention-days: 14
