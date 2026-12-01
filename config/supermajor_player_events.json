@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "players": {
+    "6122": [
+      {
+        "startgg_event_id": "1531257",
+        "tournament": "S Factor X3",
+        "event": "Smash Bros. Ultimate - Singles",
+        "notes": "Confirmed in Glutonny's 2026 Start.gg archive."
+      },
+      {
+        "startgg_event_id": "1503940",
+        "tournament": "篝火#15/KAGARIBI#15",
+        "event": "シングルス / Singles",
+        "notes": "Confirmed in Glutonny's 2026 Start.gg archive."
+      }
+    ]
+  }
+}
