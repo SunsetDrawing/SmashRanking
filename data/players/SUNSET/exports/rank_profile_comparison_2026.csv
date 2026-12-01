@@ -1,0 +1,26 @@
+﻿event_id,tournament,event,rank,classification,excluded,placement_startgg,participants_startgg,participants_supermajor,participants_used,participants_source,participants_delta,baseline_rank_multiplier,candidate_rank_multiplier,baseline_rank_status,candidate_rank_status,baseline_placement_score,candidate_placement_score,uf_points,baseline_total_score,candidate_total_score,score_delta,baseline_position,candidate_position,position_gain,anomalies
+1513677,Jungle Tree Tops,Jungle Tree Tops [Smash #1],,STANDARD,False,33,56,,56,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,23.0,23.0,0,23.0,23.0,0.0,2,2,0,"[""SUPERMAJOR_ABSENT""]"
+1520629,Ad Victoriam ! III,Ultimate Singles,,STANDARD,False,49,63,,63,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,14.0,14.0,0,14.0,14.0,0.0,9,9,0,"[""SUPERMAJOR_ABSENT""]"
+1520630,Ad Victoriam ! III,Via Redemptionis,,AMATEUR,False,13,28,,28,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,7.5,7.5,0,7.5,7.5,0.0,16,16,0,"[""SUPERMAJOR_ABSENT""]"
+1530683,Unit Smash #57,Tournoi 1v1 - Second Impact,,STANDARD,False,13,31,,31,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,18.0,18.0,0,18.0,18.0,0.0,4,4,0,"[""SUPERMAJOR_ABSENT""]"
+1535464,Bushido Tai #30,Ultimate swiss pool,,EXCLUDED_SWISS,True,9,12,,12,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1539704,LEMJI Smash Arena,SSBU 1v1,,STANDARD,False,9,22,,22,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,13.0,13.0,0,13.0,13.0,0.0,11,11,0,"[""SUPERMAJOR_ABSENT""]"
+1540274,Bett-Em-All #2 - MJC Bettembourg,Super Smash Bros Singles,,STANDARD,False,25,47,,47,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,22.0,22.0,0,22.0,22.0,0.0,3,3,0,"[""SUPERMAJOR_ABSENT""]"
+1540376,Bushido Tai #31,Ultimate swiss pool,,EXCLUDED_SWISS,True,7,16,,16,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1545037,Unit Smash #60,Tournoi 1v1 - Second Impact,,STANDARD,False,25,41,,41,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,16.0,16.0,0,16.0,16.0,0.0,7,7,0,"[""SUPERMAJOR_ABSENT""]"
+1545077,Bushido Tai #32,Ultimate swiss pool,,EXCLUDED_SWISS,True,10,13,,13,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1553060,Unit Smash #62,Smash Singles,,STANDARD,False,17,29,,29,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,12.0,12.0,0,12.0,12.0,0.0,12,12,0,"[""SUPERMAJOR_ABSENT""]"
+1569640,Bushido Tai #37,Ultimate swiss pool,,EXCLUDED_SWISS,True,7,26,,26,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1570860,Unit Smash #65,Smash Singles,,STANDARD,False,33,40,,40,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,7.0,7.0,0,7.0,7.0,0.0,18,18,0,"[""SUPERMAJOR_ABSENT""]"
+1571162,Last Duke Standing #28 - Tony's Deal📝,Super Smash Bros Ultimate - Single,,STANDARD,False,17,31,,31,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,14.0,14.0,0,14.0,14.0,0.0,8,8,0,"[""SUPERMAJOR_ABSENT""]"
+1576388,Bushido Tai #38,Ultimate swiss pool,,EXCLUDED_SWISS,True,24,24,,24,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1591584,Luxembourg Super Spike #2 - Mario Day 2026,Luxembourg Super Spike,,STANDARD,False,97,113,,113,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,16.0,16.0,0,16.0,16.0,0.0,6,6,0,"[""SUPERMAJOR_ABSENT""]"
+1633528,Arcalux 2026 - Geek & Gaming Convention,Super Smash Bros - Singles,,STANDARD,False,25,42,,42,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,17.0,17.0,0,17.0,17.0,0.0,5,5,0,"[""SUPERMAJOR_ABSENT""]"
+1713668,LEMJI Smash Arena #2,SSBU 1v1,,STANDARD,False,5,16,,16,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,11.0,11.0,0,11.0,11.0,0.0,13,13,0,"[""SUPERMAJOR_ABSENT""]"
+1714743,Expedition AUTUMN 26,Smash Singles,,STANDARD,False,25,36,32,32,minimum_both,4,1.0,1.0,UNRANKED,UNRANKED,7.0,7.0,0,7.0,7.0,0.0,17,17,0,"[""NOMBRE_PARTICIPANTS_DIFFERENT""]"
+1718999,Back to Base #20,Smash Singles,,STANDARD,False,17,26,,26,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,9.0,9.0,0,9.0,9.0,0.0,15,15,0,"[""SUPERMAJOR_ABSENT""]"
+1725265,La Joute #147,ultimate single,,STANDARD,False,7,14,14,14,minimum_both,0,1.0,1.0,UNRANKED,UNRANKED,7.0,7.0,20,27.0,27.0,0.0,1,1,0,[]
+1730287,La Joute #148,ultimate single,,STANDARD,False,9,12,12,12,minimum_both,0,1.0,1.0,UNRANKED,UNRANKED,3.0,3.0,0,3.0,3.0,0.0,19,19,0,[]
+1730456,Back to Base #22,Ultimate 1v1 Singles,,STANDARD,False,13,23,23,23,minimum_both,0,1.0,1.0,UNRANKED,UNRANKED,10.0,10.0,0,10.0,10.0,0.0,14,14,0,[]
+1736824,Expedition AUTUMN 26,Ladder,,EXCLUDED_LADDER,True,18,34,,34,startgg_only,,1.0,1.0,UNRANKED,UNRANKED,0,0,0,0,0,0.0,,,,"[""SUPERMAJOR_ABSENT""]"
+1750721,Back to Base #26,Ultimate 1v1 Singles,,STANDARD,False,17,30,30,30,minimum_both,0,1.0,1.0,UNRANKED,UNRANKED,13.0,13.0,0,13.0,13.0,0.0,10,10,0,[]
