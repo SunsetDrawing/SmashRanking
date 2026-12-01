@@ -99,7 +99,7 @@ def normalize_file(input_path: str | Path, output_path: str | Path) -> list[dict
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     temporary.write_text(
-        json.dumps(normalized, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(normalized, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     temporary.replace(destination)
