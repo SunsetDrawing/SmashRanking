@@ -109,32 +109,37 @@ def calculate_power_ranking(payload: PowerRankingRequest):
     if any(not tag for tag in normalized) or len(set(normalized)) != len(normalized):
         raise HTTPException(status_code=422, detail="Le roster contient un tag vide ou en double.")
 
-    configured_players = []
+    normalized_players = [tag.strip() for tag in payload.players]
+    if any(not tag for tag in normalized_players):
+        raise HTTPException(status_code=422, detail="Le roster contient un tag vide.")
+
+    missing_players = []
     try:
-        for tag in payload.players:
-            player = get_player(tag.strip())
-            paths = get_player_paths(player.tag, payload.year)
+        for tag in normalized_players:
+            paths = get_player_paths(tag, payload.year)
             missing = [
                 str(path)
                 for path in (paths.event_entrants, paths.supermajor)
                 if not path.is_file()
             ]
             if missing:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": "PLAYER_ARCHIVES_UNAVAILABLE",
-                        "message": "Les archives de résultats ne sont pas disponibles sur le serveur pour tous les joueurs.",
-                        "players": [{"tag": player.tag, "missing_files": missing}],
-                    },
-                )
-            configured_players.append(player.tag)
+                missing_players.append({"tag": tag, "missing_files": missing})
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
+    if missing_players:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PLAYER_ARCHIVES_UNAVAILABLE",
+                "message": "Les archives de résultats ne sont pas disponibles sur le serveur pour tous les joueurs.",
+                "players": missing_players,
+            },
+        )
+
     try:
         return build_power_ranking(
-            configured_players,
+            normalized_players,
             payload.year,
             payload.rank_profile,
         )
