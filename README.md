@@ -60,7 +60,7 @@ La route de recherche `GET /api/players` interroge actuellement le roster config
 
 ## Index global de joueurs (prototype technique)
 
-Un collecteur expérimental construit une base SQLite à partir des tournois Ultimate répertoriés sur Start.gg. Il parcourt les tournois, leurs événements Ultimate et les participants paginés, puis conserve séparément les identités Start.gg fiables et les participants sans `Player.id`.
+Un collecteur expérimental construit une base SQLite à partir des tournois Ultimate terminés répertoriés sur Start.gg. Il utilise le filtre `past: true`, trie les tournois par date de fin décroissante, parcourt leurs événements Ultimate et les participants paginés, puis conserve séparément les identités Start.gg fiables et les participants sans `Player.id`. Une vérification locale rejette aussi les tournois dont les dates de début ou de fin sont absentes ou futures.
 
 Le collecteur est indépendant du moteur de scoring et ne modifie aucun classement. La base locale est ignorée par Git.
 
@@ -72,7 +72,7 @@ python -m collectors.player_index --max-tournaments 50
 
 La limite permet de contrôler la durée d'un essai ; omettre `--max-tournaments` pour parcourir tous les tournois retournés par Start.gg. La base est créée dans `data/index/smashranking_players.sqlite3` (modifiable avec `--db`). Les relances réutilisant la même base mettent à jour les enregistrements existants sans créer de doublons.
 
-Chaque exécution affiche aussi le nombre total de joueurs distincts dans la base, les nouveaux joueurs ajoutés pendant cette exécution, les participations provenant de joueurs déjà indexés et la couverture temporelle (dates de tournois disponibles, en UTC). Les participations associées à un `Player.id` ne doivent pas être confondues avec le nombre de joueurs uniques : un même joueur peut apparaître dans plusieurs événements.
+Chaque exécution affiche aussi le nombre total de joueurs distincts dans la base, les nouveaux joueurs ajoutés pendant cette exécution, les participations provenant de joueurs déjà indexés, les tournois invalides/futurs supprimés du cache et la couverture temporelle (dates de tournois terminés disponibles, en UTC). Lorsqu'une ancienne base contient des tournois à venir ou sans dates fiables, le collecteur supprime ces tournois, leurs événements et participations, ainsi que les profils qui ne sont plus associés à aucun événement. Les participations associées à un `Player.id` ne doivent pas être confondues avec le nombre de joueurs uniques : un même joueur peut apparaître dans plusieurs événements.
 
 Le workflow manuel **Start.gg player index pilot** sur GitHub Actions conserve aussi la base SQLite entre les exécutions grâce au cache GitHub Actions. Augmenter progressivement `max_tournaments` (50, puis 100, etc.) permet d'élargir l'échantillon sans repartir de zéro. Le cache est un mécanisme de commodité, pas une sauvegarde permanente : l'artefact de chaque exécution reste téléchargeable pendant sept jours.
 
