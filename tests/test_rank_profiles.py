@@ -49,3 +49,33 @@ def test_profile_rejects_multiplier_for_unrecognized_rank(tmp_path):
 
     with pytest.raises(ValueError, match="unrecognized rank"):
         load_rank_profiles(path)
+
+def test_build_ranking_flags_recognized_but_unconfigured_rank(tmp_path):
+    from ranking.build_ranking import build_ranking
+
+    startgg = tmp_path / "startgg.json"
+    supermajor = tmp_path / "supermajor.json"
+    startgg.write_text(json.dumps([{
+        "eventId": "200",
+        "event": "Singles",
+        "tournament": "Major",
+        "numEntrants": 16,
+        "placement": 5,
+        "isOnline": False,
+    }]), encoding="utf-8")
+    supermajor.write_text(json.dumps([{
+        "startgg_event_id": "200",
+        "event": {"online": False, "defacto_tier": {"tier": "B"}},
+        "player": {"placement": 5},
+        "matches": [],
+    }]), encoding="utf-8")
+
+    result = build_ranking(
+        startgg_file=startgg,
+        supermajor_file=supermajor,
+        export=False,
+    )[0]
+
+    assert result["rank_status"] == "UNCONFIGURED"
+    assert result["rank_multiplier"] == 1.0
+    assert "RANK_MULTIPLIER_UNCONFIGURED" in result["anomalies"]
