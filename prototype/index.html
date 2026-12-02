@@ -182,11 +182,29 @@ async function getGlobalPlayerIndex() {
   }
   return globalPlayerIndexPromise;
 }
+async function searchConfiguredPlayers(query) {
+  const response = await fetch(API_BASE + "/api/players?q=" + encodeURIComponent(query), {
+    headers: { "Accept": "application/json" }
+  });
+  if (!response.ok) throw new Error("API joueurs HTTP " + response.status);
+  const data = await response.json();
+  const needle = query.normalize("NFKC").toLocaleLowerCase();
+  return (Array.isArray(data.players) ? data.players : [])
+    .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
+    .sort((left, right) => {
+      const a = left.tag.toLocaleLowerCase(), b = right.tag.toLocaleLowerCase();
+      return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
+    })
+    .slice(0, 8)
+    .map(player => ({ ...player, source: "configured_roster", enabled: true }));
+}
 async function loadSuggestions(query) {
   const request = ++suggestionRequestId;
+  const isCurrentRequest = () =>
+    request === suggestionRequestId && $("query").value.trim() === query;
   try {
     const data = await getGlobalPlayerIndex();
-    if (request !== suggestionRequestId || $("query").value.trim() !== query) return;
+    if (!isCurrentRequest()) return;
     const needle = query.normalize("NFKC").toLocaleLowerCase();
     const matches = data.players
       .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
@@ -195,17 +213,23 @@ async function loadSuggestions(query) {
         return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
       })
       .slice(0, 8)
-      .map(player => ({
-        ...player,
-        supermajor_player_id: null,
-        enabled: true
-      }));
+      .map(player => ({ ...player, enabled: true }));
     $("searchHint").textContent = data.count.toLocaleString("fr-FR") + " joueurs indexés · index du " + new Date(data.generated_at).toLocaleDateString("fr-FR");
     renderSuggestions(matches, query);
-  } catch (error) {
-    if (request !== suggestionRequestId) return;
-    closeSuggestions();
-    $("searchHint").textContent = "Index global indisponible ; vérifie le prochain déploiement de l'index.";
+  } catch (indexError) {
+    if (!isCurrentRequest()) return;
+    try {
+      const matches = await searchConfiguredPlayers(query);
+      if (!isCurrentRequest()) return;
+      $("searchHint").textContent = matches.length
+        ? "Index global momentanément indisponible · recherche dans le roster configuré."
+        : "Aucun profil configuré ne correspond à cette recherche.";
+      renderSuggestions(matches, query);
+    } catch (apiError) {
+      if (!isCurrentRequest()) return;
+      closeSuggestions();
+      $("searchHint").textContent = "Recherche indisponible : l’index global et l’API ne répondent pas.";
+    }
   }
 }
 function scheduleSuggestions() {
@@ -237,19 +261,21 @@ function renderPlayer(player) {
     '<div class="source"><div class="sourcehead"><b>Supermajor</b><span class="ok">● Profil associé</span></div>' +
     '<div class="label">Player ID</div><div class="value">' + displayValue(player.supermajor_player_id) + '</div>' +
     '<a href="https://supermajor.gg/" target="_blank" rel="noopener">Ouvrir Supermajor ↗</a></div></div>' +
-    '<div class="actions"><span class="muted">Identité issue de l’index historique Start.gg</span><button class="btn" id="addBtn" type="button">＋ Ajouter au roster</button></div></article>';
+    '<div class="actions"><span class="muted">' + (player.source === "configured_roster" ? "Identité issue du roster configuré" : "Identité issue de l’index historique Start.gg") + '</span><button class="btn" id="addBtn" type="button">＋ Ajouter au roster</button></div></article>';
   $("addBtn").addEventListener("click", addPlayer);
 }
-function renderEmpty(query) {
+function renderEmpty(query, source = "l’index global actuellement publié") {
   currentPlayer = null;
   $("resultTitle").textContent = "AUCUNE CORRESPONDANCE";
-  $("resultMeta").textContent = "Recherche API terminée";
-  $("resultArea").innerHTML = '<div class="empty"><b>Aucun joueur trouvé pour « ' + escapeHTML(query) + ' »</b>Ce tag ne figure pas dans l’index global actuellement publié.</div>';
+  $("resultMeta").textContent = "Recherche terminée";
+  $("resultArea").innerHTML = '<div class="empty"><b>Aucun joueur trouvé pour « ' + escapeHTML(query) + ' »</b>Ce tag ne figure pas dans ' + source + '.</div>';
 }
 async function searchPlayers(query) {
   query = query.trim();
   clearTimeout(suggestionTimer);
-  suggestionRequestId++;
+  const request = ++suggestionRequestId;
+  const isCurrentRequest = () =>
+    request === suggestionRequestId && $("query").value.trim() === query;
   closeSuggestions();
   if (!query) { toast("Entre un pseudo pour lancer la recherche."); $("query").focus(); return; }
   currentPlayer = null;
@@ -258,6 +284,7 @@ async function searchPlayers(query) {
   $("resultArea").innerHTML = '<div class="empty"><b>Recherche dans l’index global…</b>Chargement de la base de joueurs publiée sur GitHub Pages.</div>';
   try {
     const data = await getGlobalPlayerIndex();
+    if (!isCurrentRequest()) return;
     const needle = query.normalize("NFKC").toLocaleLowerCase();
     const matches = data.players
       .filter(player => (player.tag || "").normalize("NFKC").toLocaleLowerCase().includes(needle))
@@ -265,14 +292,28 @@ async function searchPlayers(query) {
         const a = left.tag.toLocaleLowerCase(), b = right.tag.toLocaleLowerCase();
         return Number(!a.startsWith(needle)) - Number(!b.startsWith(needle)) || a.localeCompare(b);
       });
-    if (matches.length) renderPlayer({ ...matches[0], supermajor_player_id: null });
+    if (matches.length) renderPlayer(matches[0]);
     else renderEmpty(query);
     $("resultMeta").textContent = matches.length + " correspondance(s) · " + data.count.toLocaleString("fr-FR") + " joueurs indexés";
-  } catch (error) {
-    currentPlayer = null;
-    $("resultTitle").textContent = "INDEX GLOBAL INDISPONIBLE";
-    $("resultMeta").textContent = "Connexion à l'index impossible";
-    $("resultArea").innerHTML = '<div class="empty"><b>Impossible de charger l’index global.</b>Le dernier index doit être publié par le workflow Start.gg. Réessaie après son déploiement.</div>';
+  } catch (indexError) {
+    if (!isCurrentRequest()) return;
+    try {
+      const matches = await searchConfiguredPlayers(query);
+      if (!isCurrentRequest()) return;
+      if (matches.length) {
+        renderPlayer(matches[0]);
+        $("resultMeta").textContent = "Recherche de secours · roster configuré";
+      } else {
+        renderEmpty(query, "le roster configuré");
+        $("resultMeta").textContent = "Aucun profil correspondant dans le roster configuré";
+      }
+    } catch (apiError) {
+      if (!isCurrentRequest()) return;
+      currentPlayer = null;
+      $("resultTitle").textContent = "RECHERCHE INDISPONIBLE";
+      $("resultMeta").textContent = "Index global et API indisponibles";
+      $("resultArea").innerHTML = '<div class="empty"><b>Impossible de rechercher ce joueur.</b>L’index global et l’API SmashRanking sont momentanément indisponibles. Réessaie plus tard.</div>';
+    }
   }
 }
 function addPlayer() {
