@@ -32,3 +32,22 @@ jobs:
         env:
           PYTHONPATH: .
         run: pytest -q
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Start prototype server
+        run: |
+          python -m http.server 8765 --directory prototype > /tmp/smashranking-prototype.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:8765/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/smashranking-prototype.log
+          exit 1
+      - name: Run browser search tests
+        run: node tests/browser_search_fallback.mjs
