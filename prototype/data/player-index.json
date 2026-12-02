@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-02T00:00:00+00:00",
+  "count": 3,
+  "players": [
+    {
+      "tag": "SUNSET",
+      "prefix": "LETZ",
+      "startgg_player_id": "2168458",
+      "startgg_user_id": "1409462",
+      "startgg_user_slug": "user/aaba517a",
+      "startgg_profile_url": "https://www.start.gg/user/aaba517a",
+      "supermajor_player_id": "S2168458",
+      "event_count": 25,
+      "source": "configured_roster",
+      "main_character": "Young Link",
+      "main_character_icon_url": "https://ssbworld.com/images/character-profiles/square/younglink_00.png"
+    },
+    {
+      "tag": "Glutonny",
+      "prefix": "Solary",
+      "startgg_player_id": "6122",
+      "startgg_user_id": "2613",
+      "startgg_user_slug": "user/7611d833",
+      "startgg_profile_url": "https://www.start.gg/user/7611d833",
+      "supermajor_player_id": "S6122",
+      "event_count": 37,
+      "source": "configured_roster"
+    },
+    {
+      "tag": "MkLeo",
+      "prefix": "LG",
+      "startgg_player_id": "222927",
+      "startgg_user_id": "41259",
+      "startgg_user_slug": "user/3f297e74",
+      "startgg_profile_url": "https://www.start.gg/user/3f297e74",
+      "supermajor_player_id": "S222927",
+      "event_count": 97,
+      "source": "configured_roster"
+    }
+  ]
+}
