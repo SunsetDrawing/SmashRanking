@@ -12,7 +12,8 @@ def test_prototype_exposes_loading_empty_and_unavailable_states():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert "RECHERCHE EN COURS" in html
     assert "AUCUNE CORRESPONDANCE" in html
-    assert "INDEX GLOBAL INDISPONIBLE" in html
+    assert "RECHERCHE INDISPONIBLE" in html
+    assert "Index global et API indisponibles" in html
 
 
 def test_prototype_does_not_claim_search_is_simulated():
