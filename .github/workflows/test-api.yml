@@ -12,6 +12,7 @@ on:
       - feature/api-foundation
       - feature/global-player-index
       - feature/configurable-tournament-ranks
+      - fix/player-search-api-fallback
 
 permissions:
   contents: read
