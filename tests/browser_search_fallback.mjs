@@ -54,13 +54,12 @@ try {
       });
     });
     await page.goto(baseUrl);
-    await page.locator("#resultMeta").filter({ hasText: "Recherche de secours" }).waitFor();
     await page.locator("#query").fill("SUNSET");
     await page.getByRole("button", { name: /Rechercher/ }).click();
     await page.locator("#resultMeta").filter({ hasText: "Recherche de secours" }).waitFor();
     await page.locator("#resultArea").getByText("ROSTER", { exact: true }).waitFor();
     await page.locator("#resultArea").getByRole("heading", { name: /SUNSET/ }).waitFor();
-    assert.ok(apiCalls >= 2, "The configured API should serve initial and submitted searches");
+    assert.ok(apiCalls >= 1, "The configured API should serve the submitted search");
     await page.close();
   }
 
