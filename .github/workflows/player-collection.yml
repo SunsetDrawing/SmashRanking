@@ -38,6 +38,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Validate requested year
+        env:
+          YEAR: ${{ inputs.year }}
+        run: |
+          if [[ ! "$YEAR" =~ ^[0-9]{4}$ ]] || (( YEAR < 2000 || YEAR > 2100 )); then
+            echo "Invalid ranking year: $YEAR" >&2
+            exit 1
+          fi
+
       - name: Resolve configured player identity
         id: player
         env:
@@ -93,6 +102,7 @@ jobs:
           SUPERMAJOR_ORIGIN: ${{ secrets.SUPERMAJOR_ORIGIN }}
           SUPERMAJOR_REFERER: ${{ secrets.SUPERMAJOR_REFERER }}
         run: |
+          set -euo pipefail
           for name in SUPERMAJOR_API_KEY SUPERMAJOR_AUTHORIZATION SUPERMAJOR_ORIGIN SUPERMAJOR_REFERER; do
             if [ -z "${!name}" ]; then
               echo "Missing repository Actions secret: $name" >&2
@@ -103,6 +113,24 @@ jobs:
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ steps.player.outputs.startgg_player_id }}" \
             | tee supermajor-collection-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("supermajor-collection-report.json").read_text(encoding="utf-8"))
+          if not report:
+              raise SystemExit("Supermajor collection returned no player report.")
+          for player in report:
+              examined = int(player.get("events_examined", 0))
+              collected = int(player.get("events_collected", 0))
+              errors = int(player.get("errors", 0))
+              if examined == 0:
+                  raise SystemExit("No mapped Supermajor events were found for this player.")
+              if errors or collected != examined:
+                  raise SystemExit(
+                      f"Supermajor collection incomplete: {collected}/{examined} events, {errors} errors."
+                  )
+          PY
 
       - name: Normalize Supermajor data into the player archive
         env:
