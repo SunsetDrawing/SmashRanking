@@ -69,12 +69,24 @@ def test_player_suggestions_support_keyboard_selection():
     assert 'event.key === "Escape"' in html
 
 
-def test_player_search_uses_published_global_index_not_roster_api():
+def test_player_search_prefers_global_index_and_falls_back_to_configured_api():
     html = Path("prototype/index.html").read_text(encoding="utf-8")
     assert 'fetch("./data/player-index.json"' in html
     assert "getGlobalPlayerIndex()" in html
     assert "data.players" in html
-    assert "API_BASE + \"/api/players?q=\"" not in html
+    assert 'API_BASE + "/api/players?q="' in html
+    assert "async function searchConfiguredPlayers(query)" in html
+    assert 'source: "configured_roster"' in html
+    assert "Index global momentanément indisponible" in html
+    suggestions = html.split("async function loadSuggestions(query) {", 1)[1].split(
+        "\nfunction scheduleSuggestions()", 1
+    )[0]
+    search = html.split("async function searchPlayers(query) {", 1)[1].split(
+        "\nfunction addPlayer()", 1
+    )[0]
+    assert "await searchConfiguredPlayers(query)" in suggestions
+    assert "await searchConfiguredPlayers(query)" in search
+    assert "Index global et API indisponibles" in search
 
 
 def test_global_player_index_is_published_by_collector_workflow():
