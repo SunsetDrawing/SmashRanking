@@ -50,6 +50,7 @@ def test_profile_rejects_multiplier_for_unrecognized_rank(tmp_path):
     with pytest.raises(ValueError, match="unrecognized rank"):
         load_rank_profiles(path)
 
+
 def test_build_ranking_flags_recognized_but_unconfigured_rank(tmp_path):
     from ranking.build_ranking import build_ranking
 
@@ -79,3 +80,26 @@ def test_build_ranking_flags_recognized_but_unconfigured_rank(tmp_path):
     assert result["rank_status"] == "UNCONFIGURED"
     assert result["rank_multiplier"] == 1.0
     assert "RANK_MULTIPLIER_UNCONFIGURED" in result["anomalies"]
+
+
+@pytest.mark.parametrize(
+    ("rank", "expected_multiplier"),
+    [
+        ("D", 1.25),
+        ("C", 1.5),
+        ("B", 1.65),
+        ("B+", 1.8),
+        ("A", 2.0),
+        ("A+", 2.2),
+        ("S", 2.4),
+        ("S+", 2.6),
+    ],
+)
+def test_progressive_v1_profile_multipliers(rank, expected_multiplier):
+    config = load_rank_profiles()
+    profile = config["profiles"]["progressive_v1"]
+
+    assert resolve_rank_multiplier(rank, profile) == (
+        expected_multiplier,
+        "CONFIGURED",
+    )
