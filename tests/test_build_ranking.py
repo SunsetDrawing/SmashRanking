@@ -219,3 +219,70 @@ def test_build_ranking_does_not_score_incomplete_supermajor_event(tmp_path):
     assert result["uf_points"] == 0
     assert result["ranking_position"] is None
     assert "EVENT_NOT_COMPLETE" in result["anomalies"]
+
+
+@pytest.mark.parametrize(
+    ("event_name", "teams_format"),
+    [
+        ("Ultimate Doubles", None),
+        ("Smash Ultimate 2v2", None),
+        ("Randubs 11:00 AM", None),
+        ("Singles", "DOUBLES"),
+    ],
+)
+def test_build_ranking_excludes_doubles_from_individual_ranking(
+    tmp_path, event_name, teams_format,
+):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "400", "event": event_name, "tournament": "Test",
+        "numEntrants": 100, "placement": 1, "isOnline": False,
+    }])
+    event_data = {
+        "online": False, "defacto_tier": {"tier": "C"},
+        "num_entrants": 100, "event_status": "COMPLETE",
+        "is_complete": True,
+    }
+    if teams_format is not None:
+        event_data["teams_format"] = teams_format
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "400",
+        "event": event_data,
+        "player": {"placement": 1},
+        "matches": [{"upset_factor": 5, "match_status": "COMPLETE"}],
+    }])
+
+    result = build_ranking(
+        startgg_file=startgg, supermajor_file=supermajor, export=False,
+    )[0]
+
+    assert result["classification"] == "EXCLUDED_DOUBLES"
+    assert result["excluded"] is True
+    assert result["placement_score"] == 0
+    assert result["uf_points"] == 0
+    assert result["total_score"] == 0
+    assert result["ranking_position"] is None
+
+
+def test_build_ranking_keeps_singles_events_eligible(tmp_path):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "401", "event": "Ultimate Singles", "tournament": "Test",
+        "numEntrants": 100, "placement": 1, "isOnline": False,
+    }])
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "401",
+        "event": {
+            "online": False, "defacto_tier": {"tier": "C"},
+            "num_entrants": 100, "event_status": "COMPLETE",
+            "is_complete": True, "teams_format": "SINGLES",
+        },
+        "player": {"placement": 1},
+        "matches": [],
+    }])
+
+    result = build_ranking(
+        startgg_file=startgg, supermajor_file=supermajor, export=False,
+    )[0]
+
+    assert result["classification"] == "STANDARD"
+    assert result["excluded"] is False
+    assert result["total_score"] == 148.5
