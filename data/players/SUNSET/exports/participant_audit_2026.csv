@@ -1,0 +1,26 @@
+event_id,tournament,event,participants_startgg,participants_supermajor,delta_startgg_minus_supermajor,status,placement_startgg,placement_supermajor,supermajor_event_status,supermajor_is_complete,teams_format
+1750721,Back to Base #26,Ultimate 1v1 Singles,30,30,0,MATCH,17,17,COMPLETE,true,SINGLES
+1736824,Expedition AUTUMN 26,Ladder,34,,,SUPERMAJOR_MISSING,18,,,,
+1730456,Back to Base #22,Ultimate 1v1 Singles,23,23,0,MATCH,13,13,COMPLETE,true,SINGLES
+1730287,La Joute #148,ultimate single,12,12,0,MATCH,9,9,COMPLETE,true,SINGLES
+1725265,La Joute #147,ultimate single,14,14,0,MATCH,7,7,COMPLETE,true,SINGLES
+1718999,Back to Base #20,Smash Singles,26,,,SUPERMAJOR_MISSING,17,,,,
+1714743,Expedition AUTUMN 26,Smash Singles,36,32,4,COUNT_MISMATCH,25,25,COMPLETE,true,SINGLES
+1713668,LEMJI Smash Arena #2,SSBU 1v1,16,,,SUPERMAJOR_MISSING,5,,,,
+1633528,Arcalux 2026 - Geek & Gaming Convention,Super Smash Bros - Singles,42,,,SUPERMAJOR_MISSING,25,,,,
+1591584,Luxembourg Super Spike #2 - Mario Day 2026,Luxembourg Super Spike,113,,,SUPERMAJOR_MISSING,97,,,,
+1576388,Bushido Tai #38,Ultimate swiss pool,24,,,SUPERMAJOR_MISSING,24,,,,
+1571162,Last Duke Standing #28 - Tony's Deal📝,Super Smash Bros Ultimate - Single,31,,,SUPERMAJOR_MISSING,17,,,,
+1570860,Unit Smash #65,Smash Singles,40,,,SUPERMAJOR_MISSING,33,,,,
+1569640,Bushido Tai #37,Ultimate swiss pool,26,,,SUPERMAJOR_MISSING,7,,,,
+1553060,Unit Smash #62,Smash Singles,29,,,SUPERMAJOR_MISSING,17,,,,
+1545077,Bushido Tai #32,Ultimate swiss pool,13,,,SUPERMAJOR_MISSING,10,,,,
+1545037,Unit Smash #60,Tournoi 1v1 - Second Impact,41,,,SUPERMAJOR_MISSING,25,,,,
+1540376,Bushido Tai #31,Ultimate swiss pool,16,,,SUPERMAJOR_MISSING,7,,,,
+1540274,Bett-Em-All #2 - MJC Bettembourg,Super Smash Bros Singles,47,,,SUPERMAJOR_MISSING,25,,,,
+1539704,LEMJI Smash Arena,SSBU 1v1,22,,,SUPERMAJOR_MISSING,9,,,,
+1535464,Bushido Tai #30,Ultimate swiss pool,12,,,SUPERMAJOR_MISSING,9,,,,
+1530683,Unit Smash #57,Tournoi 1v1 - Second Impact,31,,,SUPERMAJOR_MISSING,13,,,,
+1520630,Ad Victoriam ! III,Via Redemptionis,28,,,SUPERMAJOR_MISSING,13,,,,
+1520629,Ad Victoriam ! III,Ultimate Singles,63,,,SUPERMAJOR_MISSING,49,,,,
+1513677,Jungle Tree Tops,Jungle Tree Tops [Smash #1],56,,,SUPERMAJOR_MISSING,33,,,,
