@@ -15,7 +15,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: smashranking-player-collection-${{ inputs.player_tag }}
@@ -169,6 +169,58 @@ jobs:
               temporary.replace(paths.supermajor)
               print(f"New isolated Supermajor archive created: {paths.supermajor}")
           PY
+
+      - name: Publish validated player archives
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: data-archives
+          path: archive-repo
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit archives to data-archives
+        env:
+          PLAYER_TAG: ${{ steps.player.outputs.player_tag }}
+          YEAR: ${{ inputs.year }}
+          GIT_BRANCH: data-archives
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import shutil
+          from pathlib import Path
+          from config.paths import get_player_paths
+
+          tag = os.environ["PLAYER_TAG"]
+          year = int(os.environ["YEAR"])
+          paths = get_player_paths(tag, year)
+          sources = (paths.event_entrants, paths.supermajor)
+          for source in sources:
+              if not source.is_file():
+                  raise SystemExit(f"Archive source missing: {source}")
+              payload = json.loads(source.read_text(encoding="utf-8"))
+              if not isinstance(payload, list) or not payload:
+                  raise SystemExit(f"Archive must be a non-empty JSON list: {source}")
+
+          destination_root = Path("archive-repo") / "data" / "players" / paths.root.name / "raw"
+          destination_root.mkdir(parents=True, exist_ok=True)
+          for source in sources:
+              destination = destination_root / source.name
+              shutil.copy2(source, destination)
+              print(f"Prepared {destination}")
+          PY
+
+          cd archive-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "data/players"
+          if git diff --cached --quiet; then
+            echo "Player archives are already up to date."
+          else
+            git commit -m "Update player archives: ${{ steps.player.outputs.player_tag }} (${{ inputs.year }})"
+            git push origin "$GIT_BRANCH"
+          fi
 
       - name: Upload player collection
         if: always()
