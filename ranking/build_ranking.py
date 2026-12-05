@@ -24,6 +24,7 @@ CATEGORY_MULTIPLIERS = {
 SWISS_KEYWORDS = ("swiss",)
 LADDER_KEYWORDS = ("ladder",)
 AMATEUR_KEYWORDS = ("via redemptionis",)
+DOUBLES_KEYWORDS = ("double", "2v2", "randub")
 
 
 # ============================================================
@@ -44,8 +45,14 @@ def load_json(path):
 # CLASSIFICATION
 # ============================================================
 
-def classify_event(event_name, is_online):
+def classify_event(event_name, is_online, teams_format=None):
     name = event_name.lower()
+    normalized_format = str(teams_format or "").strip().upper()
+
+    if normalized_format == "DOUBLES" or any(
+        word in name for word in DOUBLES_KEYWORDS
+    ):
+        return "EXCLUDED_DOUBLES"
 
     if any(word in name for word in LADDER_KEYWORDS):
         return "EXCLUDED_LADDER"
@@ -307,6 +314,7 @@ def build_ranking(
         classification = classify_event(
             event_name,
             is_online,
+            event_data.get("teams_format"),
         )
 
         excluded = classification.startswith("EXCLUDED")
