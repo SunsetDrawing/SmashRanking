@@ -36,22 +36,6 @@
         "videogame": "Super Smash Bros. Ultimate"
     },
     {
-        "eventId": "1704390",
-        "tournament": "Hall of Frames 2",
-        "event": "HoF2 - Pre-Weekly",
-        "entrantId": 24681140,
-        "entrantName": "Solary | Glutonny",
-        "seed": null,
-        "placement": 49,
-        "numEntrants": 69,
-        "isOnline": false,
-        "videogame": "Super Smash Bros. Ultimate",
-        "recovered_from_player_index": true,
-        "placement_source": "supermajor",
-        "numEntrants_source": "startgg",
-        "supermajor_event_id": "S1704390"
-    },
-    {
         "eventId": "1695148",
         "tournament": "CENTER STAGE 2",
         "event": "MAIN - Singles",
@@ -62,22 +46,6 @@
         "numEntrants": 162,
         "isOnline": false,
         "videogame": "Super Smash Bros. Ultimate"
-    },
-    {
-        "eventId": "1695084",
-        "tournament": "Hall of Frames 2",
-        "event": "HoF2 - Singles",
-        "entrantId": 24681141,
-        "entrantName": "Solary | Glutonny",
-        "seed": null,
-        "placement": 97,
-        "numEntrants": 170,
-        "isOnline": false,
-        "videogame": "Super Smash Bros. Ultimate",
-        "recovered_from_player_index": true,
-        "placement_source": "supermajor",
-        "numEntrants_source": "startgg",
-        "supermajor_event_id": "S1695084"
     },
     {
         "eventId": "1659808",
@@ -126,22 +94,6 @@
         "numEntrants": 16,
         "isOnline": false,
         "videogame": "Super Smash Bros. Ultimate"
-    },
-    {
-        "eventId": "1645185",
-        "tournament": "Theodasium 2026",
-        "event": "Theodasium 2026 Open Qualifier 256 to 48",
-        "entrantId": 24872545,
-        "entrantName": "Solary | Glutonny",
-        "seed": null,
-        "placement": 17,
-        "numEntrants": 360,
-        "isOnline": false,
-        "videogame": "Super Smash Bros. Ultimate",
-        "recovered_from_player_index": true,
-        "placement_source": "startgg",
-        "numEntrants_source": "startgg",
-        "supermajor_event_id": "S1645185"
     },
     {
         "eventId": "1636778",
