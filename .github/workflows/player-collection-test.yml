@@ -1,0 +1,186 @@
+name: Individual player collection
+
+on:
+  workflow_dispatch:
+    inputs:
+      player_tag:
+        description: "Tag from config/players.json"
+        required: true
+        default: "Glutonny"
+        type: string
+      year:
+        description: "Ranking year"
+        required: true
+        default: "2026"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smashranking-player-collection-${{ inputs.player_tag }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout tested PR #34 code
+        uses: actions/checkout@v4
+        with:
+          ref: feature/player-collection-workflow
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate requested year
+        env:
+          YEAR: ${{ inputs.year }}
+        run: |
+          if [[ ! "$YEAR" =~ ^[0-9]{4}$ ]] || (( YEAR < 2000 || YEAR > 2100 )); then
+            echo "Invalid ranking year: $YEAR" >&2
+            exit 1
+          fi
+
+      - name: Resolve configured player identity
+        id: player
+        env:
+          PLAYER_TAG: ${{ inputs.player_tag }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          from config.players import get_player
+          player = get_player(os.environ["PLAYER_TAG"])
+          player.validate_for_supermajor_collection()
+          print(f"startgg_user_id={player.startgg_user_id}")
+          print(f"startgg_player_id={player.startgg_player_id}")
+          print(f"supermajor_player_id={player.supermajor_player_id}")
+          print(f"player_tag={player.tag}")
+          PY
+
+      - name: Restore persistent French player index
+        uses: actions/cache/restore@v4
+        with:
+          path: data/index/smashranking_players.sqlite3
+          key: smashranking-player-index-v1-${{ github.run_id }}
+          restore-keys: |
+            smashranking-player-index-v1-
+
+      - name: Validate index and verified Supermajor link
+        run: |
+          if [ ! -s data/index/smashranking_players.sqlite3 ]; then
+            echo "Start.gg player index cache not found. Run the France player-index pilot first." >&2
+            exit 1
+          fi
+          python -m collectors.supermajor_index \
+            --db data/index/smashranking_players.sqlite3 \
+            --player-id "${{ steps.player.outputs.startgg_player_id }}" \
+            --year "${{ inputs.year }}" \
+            --dry-run
+
+      - name: Collect Start.gg event registrations
+        env:
+          STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
+        run: |
+          if [ -z "$STARTGG_TOKEN" ]; then
+            echo "Missing repository Actions secret: STARTGG_TOKEN" >&2
+            exit 1
+          fi
+          python -m collectors.event_entrants \
+            --player "${{ steps.player.outputs.player_tag }}" \
+            --year "${{ inputs.year }}" \
+            --promote
+
+      - name: Collect Supermajor matches
+        env:
+          SUPERMAJOR_API_KEY: ${{ secrets.SUPERMAJOR_API_KEY }}
+          SUPERMAJOR_AUTHORIZATION: ${{ secrets.SUPERMAJOR_AUTHORIZATION }}
+          SUPERMAJOR_ORIGIN: ${{ secrets.SUPERMAJOR_ORIGIN }}
+          SUPERMAJOR_REFERER: ${{ secrets.SUPERMAJOR_REFERER }}
+        run: |
+          set -euo pipefail
+          for name in SUPERMAJOR_API_KEY SUPERMAJOR_AUTHORIZATION SUPERMAJOR_ORIGIN SUPERMAJOR_REFERER; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+          STAGING_DIR="data/processed/supermajor/staging"
+          mkdir -p "$STAGING_DIR"
+          python -m collectors.supermajor_index \
+            --db data/index/smashranking_players.sqlite3 \
+            --player-id "${{ steps.player.outputs.startgg_player_id }}" \
+            --year "${{ inputs.year }}" \
+            --output-dir "$STAGING_DIR" \
+            | tee supermajor-collection-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("supermajor-collection-report.json").read_text(encoding="utf-8"))
+          if not report:
+              raise SystemExit("Supermajor collection returned no player report.")
+          for player in report:
+              examined = int(player.get("events_examined", 0))
+              collected = int(player.get("events_collected", 0))
+              errors = int(player.get("errors", 0))
+              if examined == 0:
+                  raise SystemExit("No mapped Supermajor events were found for this player.")
+              if errors or collected != examined:
+                  raise SystemExit(
+                      f"Supermajor collection incomplete: {collected}/{examined} events, {errors} errors."
+                  )
+          PY
+
+      - name: Normalize Supermajor data into the player archive
+        env:
+          PLAYER_TAG: ${{ steps.player.outputs.player_tag }}
+          PLAYER_ID: ${{ steps.player.outputs.startgg_player_id }}
+          YEAR: ${{ inputs.year }}
+        run: |
+          RAW="data/processed/supermajor/staging/${PLAYER_ID}.json"
+          NORMALIZED="data/processed/supermajor/${PLAYER_ID}.json"
+          python -m collectors.supermajor_normalize --input "$RAW" --output "$NORMALIZED"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import shutil
+          from config.paths import get_player_paths
+          paths = get_player_paths(os.environ["PLAYER_TAG"], int(os.environ["YEAR"]))
+          paths.create_directories()
+          candidate = Path("data/processed/supermajor") / f"{os.environ['PLAYER_ID']}.json"
+          if paths.supermajor.exists():
+              import json
+              existing = json.loads(paths.supermajor.read_text(encoding="utf-8"))
+              proposed = json.loads(candidate.read_text(encoding="utf-8"))
+              if existing != proposed:
+                  raise SystemExit(
+                      f"Existing Supermajor archive differs; refusing to overwrite: {paths.supermajor}"
+                  )
+              print(f"Existing Supermajor archive is identical; left untouched: {paths.supermajor}")
+          else:
+              temporary = paths.supermajor.with_suffix(paths.supermajor.suffix + ".tmp")
+              shutil.copy2(candidate, temporary)
+              temporary.replace(paths.supermajor)
+              print(f"New isolated Supermajor archive created: {paths.supermajor}")
+          PY
+
+      - name: Upload player collection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smashranking-player-${{ steps.player.outputs.player_tag }}-${{ inputs.year }}
+          path: |
+            data/players/
+            data/supermajor/
+            data/processed/supermajor/
+            supermajor-collection-report.json
+          if-no-files-found: warn
+          retention-days: 14
