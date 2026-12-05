@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+from datetime import datetime, timezone
 import time
 from pathlib import Path
 from typing import Any
@@ -108,10 +109,11 @@ def find_player_events(
     startgg_player_id: str,
     event_mapping: dict[str, str],
     curated_events: list[dict[str, str]] | None = None,
+    year: int | None = None,
 ) -> list[dict[str, str]]:
     rows = db.execute("""
         SELECT DISTINCT e.event_id, e.name AS event_name,
-               t.name AS tournament_name
+               t.name AS tournament_name, t.start_at AS tournament_start_at
         FROM player_appearances a
         JOIN events e ON e.event_id = a.event_id
         JOIN tournaments t ON t.tournament_id = e.tournament_id
@@ -128,8 +130,35 @@ def find_player_events(
         }
         for row in rows
         if str(row["event_id"]) in event_mapping
+        and (
+            year is None
+            or (
+                row["tournament_start_at"] is not None
+                and datetime.fromtimestamp(
+                    int(row["tournament_start_at"]), timezone.utc
+                ).year == year
+            )
+        )
     }
     for item in curated_events or []:
+        if year is not None:
+            date_row = db.execute(
+                """
+                SELECT t.start_at
+                FROM events e
+                JOIN tournaments t ON t.tournament_id = e.tournament_id
+                WHERE e.event_id = ?
+                """,
+                (item["eventId"],),
+            ).fetchone()
+            if (
+                date_row is None
+                or date_row["start_at"] is None
+                or datetime.fromtimestamp(
+                    int(date_row["start_at"]), timezone.utc
+                ).year != year
+            ):
+                continue
         merged.setdefault(item["eventId"], item)
     return sorted(merged.values(), key=lambda item: item["eventId"])
 
@@ -207,6 +236,7 @@ def run(
     links_file: str | Path = LINKS_FILE,
     output_dir: str | Path = OUTPUT_DIR,
     player_id: str | None = None,
+    year: int | None = None,
     dry_run: bool = False,
 ) -> list[dict[str, Any]]:
     db_path = Path(database)
@@ -228,7 +258,7 @@ def run(
         plan = {}
         for key in selected:
             curated = load_curated_player_events(key, event_mapping)
-            plan[key] = find_player_events(db, key, event_mapping, curated)
+            plan[key] = find_player_events(db, key, event_mapping, curated, year)
     finally:
         db.close()
 
@@ -256,6 +286,7 @@ def main() -> int:
     parser.add_argument("--links", default=str(LINKS_FILE))
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
     parser.add_argument("--player-id", help="Limit to one Start.gg player ID.")
+    parser.add_argument("--year", type=int, help="Limit events to the UTC tournament year.")
     parser.add_argument("--dry-run", action="store_true", help="List verified links and mapped events without API requests.")
     args = parser.parse_args()
     summaries = run(
@@ -263,6 +294,7 @@ def main() -> int:
         links_file=args.links,
         output_dir=args.output_dir,
         player_id=args.player_id,
+        year=args.year,
         dry_run=args.dry_run,
     )
     print(json.dumps(summaries, ensure_ascii=False, indent=2))

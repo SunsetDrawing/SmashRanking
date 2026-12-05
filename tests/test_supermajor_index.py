@@ -139,3 +139,51 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["players"][0]["supermajor_player_id"] == "S2168458"
     assert all("supermajor_player_id" not in item for item in payload["players"] if item["startgg_player_id"] == "999")
+
+
+def test_find_player_events_filters_to_requested_utc_year():
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO tournaments VALUES ('2025', 'Tournament 2025', 1735689600);
+        INSERT INTO tournaments VALUES ('2026', 'Tournament 2026', 1767225600);
+        INSERT INTO events VALUES ('125', '2025', 'Singles');
+        INSERT INTO events VALUES ('126', '2026', 'Singles');
+        INSERT INTO player_appearances VALUES ('10', '125');
+        INSERT INTO player_appearances VALUES ('10', '126');
+    """)
+
+    events = find_player_events(
+        db, "10", {"125": "S125", "126": "S126"}, year=2026
+    )
+
+    assert [item["eventId"] for item in events] == ["126"]
+    db.close()
+
+
+def test_find_player_events_applies_year_filter_to_curated_events():
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO tournaments VALUES ('2025', 'Tournament 2025', 1735689600);
+        INSERT INTO tournaments VALUES ('2026', 'Tournament 2026', 1767225600);
+        INSERT INTO events VALUES ('125', '2025', 'Singles');
+        INSERT INTO events VALUES ('126', '2026', 'Singles');
+    """)
+
+    curated = [
+        {"eventId": "125", "event": "Singles", "tournament": "Tournament 2025", "supermajor_event_id": "S125"},
+        {"eventId": "126", "event": "Singles", "tournament": "Tournament 2026", "supermajor_event_id": "S126"},
+    ]
+    events = find_player_events(
+        db, "10", {"125": "S125", "126": "S126"}, curated, year=2026
+    )
+
+    assert [item["eventId"] for item in events] == ["126"]
+    db.close()

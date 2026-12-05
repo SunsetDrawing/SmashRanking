@@ -26,10 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout tested PR #34 code
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: feature/player-collection-workflow
 
       - name: Set up Python
         uses: actions/setup-python@v5

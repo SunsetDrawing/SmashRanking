@@ -167,3 +167,55 @@ def test_build_ranking_keeps_source_discrepancy_anomaly_with_minimum_count(tmp_p
     assert result["participants_used"] == 100
     assert result["participants_delta"] == 20
     assert "NOMBRE_PARTICIPANTS_DIFFERENT" in result["anomalies"]
+
+
+
+def test_build_ranking_ignores_preview_match_upsets(tmp_path):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "300", "event": "Singles", "tournament": "Test",
+        "numEntrants": 100, "placement": 10, "isOnline": False,
+    }])
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "300",
+        "event": {
+            "online": False, "defacto_tier": {"tier": "D"},
+            "num_entrants": 100, "event_status": "COMPLETE",
+            "is_complete": True,
+        },
+        "player": {"placement": 10},
+        "matches": [
+            {"upset_factor": 4, "match_status": "COMPLETE"},
+            {"upset_factor": 8, "match_status": "PREVIEW"},
+        ],
+    }])
+    result = build_ranking(
+        startgg_file=startgg, supermajor_file=supermajor, export=False,
+    )[0]
+    assert result["qualifying_uf_values"] == [4]
+    assert result["uf_points"] == 40
+    assert result["completed_match_count"] == 1
+
+
+def test_build_ranking_does_not_score_incomplete_supermajor_event(tmp_path):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "301", "event": "Singles", "tournament": "Test",
+        "numEntrants": 100, "placement": 10, "isOnline": False,
+    }])
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "301",
+        "event": {
+            "online": False, "defacto_tier": {"tier": "D"},
+            "num_entrants": 100, "event_status": "LIVE",
+            "is_complete": False,
+        },
+        "player": {"placement": 10},
+        "matches": [{"upset_factor": 5, "match_status": "PREVIEW"}],
+    }])
+    result = build_ranking(
+        startgg_file=startgg, supermajor_file=supermajor, export=False,
+    )[0]
+    assert result["total_score"] is None
+    assert result["placement_score"] is None
+    assert result["uf_points"] == 0
+    assert result["ranking_position"] is None
+    assert "EVENT_NOT_COMPLETE" in result["anomalies"]
