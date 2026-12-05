@@ -1,7 +1,6 @@
 
 import json
 import csv
-import re
 
 from ranking.rank_profiles import load_rank_profiles, resolve_rank_multiplier
 
@@ -51,8 +50,7 @@ def classify_event(event_name, is_online, teams_format=None):
     normalized_format = str(teams_format or "").strip().upper()
 
     if normalized_format == "DOUBLES" or any(
-        re.search(rf"(?<!\w){re.escape(word)}(?!\w)", name)
-        for word in DOUBLES_KEYWORDS
+        word in name for word in DOUBLES_KEYWORDS
     ):
         return "EXCLUDED_DOUBLES"
 
