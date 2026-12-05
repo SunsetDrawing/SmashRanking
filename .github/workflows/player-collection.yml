@@ -80,6 +80,7 @@ jobs:
           python -m collectors.supermajor_index \
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ steps.player.outputs.startgg_player_id }}" \
+            --year "${{ inputs.year }}" \
             --dry-run
 
       - name: Collect Start.gg event registrations
@@ -109,9 +110,13 @@ jobs:
               exit 1
             fi
           done
+          STAGING_DIR="data/processed/supermajor/staging"
+          mkdir -p "$STAGING_DIR"
           python -m collectors.supermajor_index \
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ steps.player.outputs.startgg_player_id }}" \
+            --year "${{ inputs.year }}" \
+            --output-dir "$STAGING_DIR" \
             | tee supermajor-collection-report.json
           python - <<'PY'
           import json
@@ -138,7 +143,7 @@ jobs:
           PLAYER_ID: ${{ steps.player.outputs.startgg_player_id }}
           YEAR: ${{ inputs.year }}
         run: |
-          RAW="data/supermajor/${PLAYER_ID}.json"
+          RAW="data/processed/supermajor/staging/${PLAYER_ID}.json"
           NORMALIZED="data/processed/supermajor/${PLAYER_ID}.json"
           python -m collectors.supermajor_normalize --input "$RAW" --output "$NORMALIZED"
           python - <<'PY'
@@ -148,11 +153,21 @@ jobs:
           from config.paths import get_player_paths
           paths = get_player_paths(os.environ["PLAYER_TAG"], int(os.environ["YEAR"]))
           paths.create_directories()
-          shutil.copy2(
-              Path("data/processed/supermajor") / f"{os.environ['PLAYER_ID']}.json",
-              paths.supermajor,
-          )
-          print(f"Normalized player archive: {paths.supermajor}")
+          candidate = Path("data/processed/supermajor") / f"{os.environ['PLAYER_ID']}.json"
+          if paths.supermajor.exists():
+              import json
+              existing = json.loads(paths.supermajor.read_text(encoding="utf-8"))
+              proposed = json.loads(candidate.read_text(encoding="utf-8"))
+              if existing != proposed:
+                  raise SystemExit(
+                      f"Existing Supermajor archive differs; refusing to overwrite: {paths.supermajor}"
+                  )
+              print(f"Existing Supermajor archive is identical; left untouched: {paths.supermajor}")
+          else:
+              temporary = paths.supermajor.with_suffix(paths.supermajor.suffix + ".tmp")
+              shutil.copy2(candidate, temporary)
+              temporary.replace(paths.supermajor)
+              print(f"New isolated Supermajor archive created: {paths.supermajor}")
           PY
 
       - name: Upload player collection
