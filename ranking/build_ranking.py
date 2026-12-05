@@ -70,6 +70,13 @@ def get_qualifying_ufs(matches):
     qualifying = []
 
     for match in matches:
+        # Supermajor can include future bracket slots. Only completed matches
+        # may contribute upset points. Legacy records without a status remain
+        # supported for backwards compatibility.
+        match_status = match.get("match_status")
+        if match_status is not None and str(match_status).upper() != "COMPLETE":
+            continue
+
         uf = match.get("upset_factor")
 
         if uf is None:
@@ -216,6 +223,18 @@ def build_ranking(
 
             event_data = sm.get("event", {})
             matches = sm.get("matches", [])
+            event_status = event_data.get("event_status")
+            event_complete = event_data.get("is_complete")
+            event_is_final = (
+                event_complete is True
+                or (
+                    event_complete is None
+                    and (
+                        event_status is None
+                        or str(event_status).upper() == "COMPLETE"
+                    )
+                )
+            )
 
             online_sm = bool(event_data.get("online", False))
             online_mismatch = online_sg != online_sm
@@ -238,6 +257,9 @@ def build_ranking(
 
             event_data = {}
             matches = []
+            event_status = None
+            event_complete = None
+            event_is_final = True
 
             online_sm = None
             online_mismatch = False
@@ -248,6 +270,10 @@ def build_ranking(
             supermajor_placement = None
 
             qualifying_ufs = []
+
+        # A live/preview Supermajor event is not a final result yet.
+        # Keep it in the audit output, but do not score or rank it.
+        event_pending = not event_is_final
 
         # ----------------------------------------------------
         # NOMBRE DE PARTICIPANTS RETENU POUR LE CALCUL
@@ -326,6 +352,12 @@ def build_ranking(
             uf_points = 0
             total_score = 0
 
+        elif event_pending:
+
+            placement_score = None
+            uf_points = 0
+            total_score = None
+
         elif base_placement is not None:
 
             placement_score = (
@@ -354,6 +386,9 @@ def build_ranking(
 
         if sm is None:
             anomalies.append("SUPERMAJOR_ABSENT")
+
+        if event_pending:
+            anomalies.append("EVENT_NOT_COMPLETE")
 
         if (
             participants is not None
@@ -418,6 +453,12 @@ def build_ranking(
             "total_score": total_score,
 
             "match_count": len(matches),
+            "completed_match_count": sum(
+                1 for match in matches
+                if str(match.get("match_status", "")).upper() == "COMPLETE"
+            ),
+            "event_status": event_status,
+            "event_complete": event_complete,
             "anomalies": anomalies,
 
             "ranking_position": None,
