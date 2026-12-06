@@ -5,6 +5,7 @@ from collectors.verify_supermajor_player_ids import (
     build_verification_targets,
     candidate_supermajor_id,
     verify_one,
+    write_reports,
 )
 
 
@@ -95,3 +96,29 @@ def test_verify_one_marks_missing_event_as_untestable():
         "event": None,
     }
     assert verify_one(object(), target)["status"] == "untestable_no_mapped_event"
+
+
+
+def test_write_reports_includes_optional_registry_fields_in_csv(tmp_path):
+    rows = [
+        {
+            "startgg_player_id": "12",
+            "candidate_supermajor_player_id": "S12",
+            "status": "verified",
+            "existing_verified_supermajor_id": "S12",
+            "existing_link_matches_candidate": True,
+        },
+        {
+            "startgg_player_id": "13",
+            "candidate_supermajor_player_id": "S13",
+            "status": "verified",
+        },
+    ]
+
+    _, csv_path = write_reports(rows, tmp_path)
+    import csv
+    with csv_path.open(encoding="utf-8-sig", newline="") as file:
+        records = list(csv.DictReader(file))
+
+    assert records[0]["existing_verified_supermajor_id"] == "S12"
+    assert records[1]["existing_verified_supermajor_id"] == ""
