@@ -1,0 +1,90 @@
+name: Verify Supermajor player ID pattern
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_players:
+        description: "Maximum players to test (leave empty for the full index)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-supermajor-player-id-pattern
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore the persistent SQLite index
+        uses: actions/cache@v4
+        with:
+          path: data/index/smashranking_players.sqlite3
+          key: smashranking-player-index-v1-${{ github.run_id }}
+          restore-keys: |
+            smashranking-player-index-v1-
+
+      - name: Verify candidate player IDs against Supermajor
+        env:
+          SUPERMAJOR_API_KEY: ${{ secrets.SUPERMAJOR_API_KEY }}
+          SUPERMAJOR_AUTHORIZATION: ${{ secrets.SUPERMAJOR_AUTHORIZATION }}
+          SUPERMAJOR_ORIGIN: ${{ secrets.SUPERMAJOR_ORIGIN }}
+          SUPERMAJOR_REFERER: ${{ secrets.SUPERMAJOR_REFERER }}
+        run: |
+          if [ -z "$SUPERMAJOR_API_KEY" ] || [ -z "$SUPERMAJOR_AUTHORIZATION" ] || [ -z "$SUPERMAJOR_ORIGIN" ] || [ -z "$SUPERMAJOR_REFERER" ]; then
+            echo "Missing one or more Supermajor Actions secrets." >&2
+            exit 1
+          fi
+          MAX_ARGS=()
+          if [ -n "${{ inputs.max_players }}" ]; then
+            MAX_ARGS+=(--max-players "${{ inputs.max_players }}")
+          fi
+          python -m collectors.verify_supermajor_player_ids "${MAX_ARGS[@]}" --output-dir reports/supermajor-id-pattern
+
+      - name: Publish verification report
+        if: always()
+        run: |
+          if [ -f reports/supermajor-id-pattern/supermajor_player_id_pattern_audit.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("reports/supermajor-id-pattern/supermajor_player_id_pattern_audit.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          print("## Supermajor player ID pattern verification")
+          print(f"Players examined: {data['players_examined']}")
+          print(f"Rule tested: `{data['rule_tested']}`")
+          print("")
+          print("| Status | Players |")
+          print("|---|---:|")
+          for status, count in sorted(data["summary"].items()):
+              print(f"| {status} | {count} |")
+          print("")
+          print(data["safety"])
+          PY
+          fi
+
+      - name: Upload verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supermajor-player-id-pattern-audit
+          path: reports/supermajor-id-pattern/
+          if-no-files-found: warn
+          retention-days: 30
