@@ -82,6 +82,14 @@ Le workflow manuel **Start.gg player index pilot** sur GitHub Actions conserve a
 
 **Limites connues :** l'index ne couvre que les tournois publiés sur Start.gg et accessibles via l'API ; il n'est pas exhaustif du jeu compétitif mondial. Le collecteur ne lance pas encore de collecte automatique en production et n'expose pas encore la recherche globale dans l'interface.
 
+## Collecte ciblée des archives depuis le Power Ranking
+
+La page Power Ranking peut demander une collecte individuelle pour un joueur dont les archives sont absentes. L'API vérifie d'abord que le tag, le Start.gg User ID et le Start.gg Player ID correspondent exactement à une entrée de l'index public conservé sur `data-archives`, puis déclenche le workflow GitHub Actions `Individual player collection`. Le workflow accepte ainsi les joueurs de l'index public, même s'ils ne figurent pas dans `config/players.json`. Les identifiants transmis par le navigateur ne sont jamais considérés comme fiables sans cette vérification.
+
+Pour activer le déclenchement en production, configurer sur le service Render de l'API la variable secrète `SMASHRANKING_GITHUB_TOKEN`. Elle doit contenir un token GitHub limité au dépôt `SunsetDrawing/SmashRanking`, avec l'autorisation **Actions: write** nécessaire au déclenchement d'un workflow. Le token reste exclusivement côté serveur : ne jamais l'ajouter au prototype, au dépôt ou à un fichier public. Sans cette variable, l'API refuse la demande avec une réponse explicite et ne prétend pas lancer la collecte.
+
+La collecte reste exécutée par GitHub Actions, où les secrets Start.gg et Supermajor déjà configurés sont utilisés. Les archives ne sont publiées sur `data-archives` qu'après les validations existantes du workflow. La demande HTTP confirme uniquement que GitHub a accepté le déclenchement ; elle ne garantit pas que la collecte aboutira.
+
 ## Tests
 
 ```bash
