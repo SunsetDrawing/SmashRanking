@@ -38,12 +38,10 @@ class Player:
 
     def validate_for_supermajor_collection(self):
         self.validate_for_startgg_collection()
-
-        if not self.supermajor_player_id:
-            raise ValueError(
-                f"Identifiant Supermajor manquant pour {self.tag}."
-            )
-
+        resolve_supermajor_player_id(
+            self.startgg_player_id,
+            self.supermajor_player_id,
+        )
         return True
 
     def validate_for_collection(self):
@@ -52,6 +50,28 @@ class Player:
 
 def normalize_tag(tag):
     return tag.strip().casefold()
+
+
+def resolve_supermajor_player_id(startgg_player_id, override=None):
+    """Resolve a Supermajor ID from a Start.gg player ID.
+
+    The project-wide convention is S followed by the numeric Start.gg
+    Player.id. A non-empty explicit override is retained for exceptional,
+    manually verified identity links.
+    """
+    value = str(startgg_player_id).strip()
+    if not value.isdigit():
+        raise ValueError(
+            f"Identifiant Player.id start.gg invalide : {startgg_player_id!r}."
+        )
+
+    if override is not None:
+        explicit = str(override).strip()
+        if not explicit:
+            raise ValueError("Un identifiant Supermajor explicite ne peut pas être vide.")
+        return explicit
+
+    return f"S{value}"
 
 
 def validate_profile(profile):
