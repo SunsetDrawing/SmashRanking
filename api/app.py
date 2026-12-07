@@ -118,15 +118,30 @@ def request_player_collection(tag: str, payload: PlayerCollectionRequest):
     if len(matches) != 1:
         raise HTTPException(status_code=422, detail="Le joueur et ses identifiants ne correspondent pas à l'index public.")
 
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    run_name = f"Player archives: {matches[0]['tag']} / {payload.year}"
+    runs_url = "https://api.github.com/repos/SunsetDrawing/SmashRanking/actions/workflows/player-collection.yml/runs"
+    try:
+        runs_response = requests.get(runs_url, headers=headers, params={"per_page": 100}, timeout=15)
+        runs_response.raise_for_status()
+        active_runs = [
+            run for run in runs_response.json().get("workflow_runs", [])
+            if run.get("name") == run_name and run.get("status") in {"queued", "in_progress"}
+        ]
+        if active_runs:
+            return {"accepted": True, "tag": matches[0]["tag"], "year": payload.year, "status": "already_running"}
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Impossible de vérifier les collectes déjà en cours.") from error
+
     dispatch_url = "https://api.github.com/repos/SunsetDrawing/SmashRanking/actions/workflows/player-collection.yml/dispatches"
     try:
         response = requests.post(
             dispatch_url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "Authorization": f"Bearer {token}",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
+            headers=headers,
             json={
                 "ref": "main",
                 "inputs": {
