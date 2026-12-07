@@ -43,8 +43,8 @@ async function refreshArchiveStatuses(){
       const payload=await response.json();
       if(!response.ok)throw new Error(payload.detail||"Vérification indisponible");
       if(!node.isConnected)return;
-      if(payload.ready){node.className="archive-status ready";node.textContent="✓ Archives complètes · "+payload.year;}
-      else{node.className="archive-status "+(payload.status==="partial"?"partial":"unavailable");node.textContent="⚠ Archives incomplètes · "+payload.missing_files.length+" fichier(s) manquant(s)";node.title=payload.missing_files.join("\n");}
+      if(payload.ready){node.className="archive-status ready";node.textContent="✓ Archives complètes · "+payload.year;const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');if(collectButton){collectButton.disabled=true;collectButton.textContent="Archives déjà complètes";}}
+      else{node.className="archive-status "+(payload.status==="partial"?"partial":"unavailable");node.textContent="⚠ Archives incomplètes · "+payload.missing_files.length+" fichier(s) manquant(s)";node.title=payload.missing_files.join("\n");const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');if(collectButton&&collectButton.textContent==="Archives déjà complètes"){collectButton.disabled=false;collectButton.textContent="Rechercher les archives";}}
     }catch{if(!node.isConnected)return;node.className="archive-status error";node.textContent="? Disponibilité impossible à vérifier";}
   }));
 }
