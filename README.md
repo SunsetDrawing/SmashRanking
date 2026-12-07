@@ -175,10 +175,10 @@ Prévisualiser les joueurs et événements qui seraient interrogés, sans requê
 python -m collectors.supermajor_index --dry-run
 ```
 
-Lancer un pilote pour un joueur explicitement lié :
+Lancer un pilote pour un joueur présent dans l'index Start.gg (l'identifiant Supermajor est dérivé automatiquement) :
 
 ```bash
-python -m collectors.supermajor_index --player-id 2168458
+python -m collectors.supermajor_index --player-id 2168458 --year 2026
 ```
 
 Les variables Supermajor existantes dans `.env` sont requises. Les résultats bruts sont enregistrés sous `data/supermajor/<startgg_player_id>.json`, avec les erreurs par événement dans le fichier voisin `.errors.json`. Les objets de match sont conservés sans projection afin de ne pas perdre d'éventuels champs de personnages, jeux, stages ou Upset Factors. La présence et la complétude de ces champs dépendent des données effectivement retournées par Supermajor.
