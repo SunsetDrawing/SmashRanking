@@ -41,9 +41,10 @@ def build_power_ranking(
             continue
 
         manifest = {}
-        if paths.archive_manifest.is_file():
+        manifest_path = getattr(paths, "archive_manifest", None)
+        if manifest_path is not None and manifest_path.is_file():
             import json
-            manifest = json.loads(paths.archive_manifest.read_text(encoding="utf-8"))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         archive_status = manifest.get("status", "complete")
         if archive_status == "partial":
             partial_info = {
