@@ -18,12 +18,12 @@ on:
         type: number
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
-  group: startgg-player-index-pilot
+  group: smashranking-data-archives
   cancel-in-progress: false
 
 jobs:
@@ -88,6 +88,30 @@ jobs:
             --db data/index/smashranking_players.sqlite3 \
             --output prototype/data/player-index.json \
             --archives-dir data/players
+
+      - name: Persist the public player index on data-archives
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: data-archives
+          path: archive-repo
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit the public player index
+        run: |
+          set -euo pipefail
+          mkdir -p archive-repo/site
+          cp prototype/data/player-index.json archive-repo/site/player-index.json
+          cd archive-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/player-index.json
+          if git diff --cached --quiet; then
+            echo "The public player index is already up to date."
+          else
+            git commit -m "Update public player search index"
+            git push origin data-archives
+          fi
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
