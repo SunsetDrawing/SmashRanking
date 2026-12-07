@@ -401,6 +401,7 @@ def collect_paginated_events(
     strategy_errors = []
     best_events = {}
     best_page_size = None
+    short_page_ranges = []
 
     for page_size in page_sizes:
         pages = (total_events + page_size - 1) // page_size
@@ -467,6 +468,7 @@ def collect_paginated_events(
 
             if page_nodes is None:
                 page_nodes = nodes
+                short_page_ranges.append((page, page_size))
                 returned_ids = [
                     str(item.get("id")) for item in nodes
                     if isinstance(item, dict) and item.get("id") is not None
@@ -529,18 +531,87 @@ def collect_paginated_events(
         )
 
     if allow_partial and best_events:
+        # A short offset page can hide a single record even when later pages
+        # are readable. Probe the affected absolute positions individually
+        # (perPage=1) to recover a missing node without trusting page counts.
+        # Prefer the narrowest short range so we make the fewest API calls.
+        if short_page_ranges:
+            narrowest_size = min(size for _page, size in short_page_ranges)
+            probe_ranges = sorted(
+                (page, size)
+                for page, size in set(short_page_ranges)
+                if size == narrowest_size
+            )
+            for short_page, size in probe_ranges:
+                first_offset = (short_page - 1) * size
+                last_offset = min(first_offset + size, total_events)
+                print(
+                    "Diagnostic ciblé des positions "
+                    f"{first_offset + 1} à {last_offset} avec perPage=1."
+                )
+                for offset in range(first_offset, last_offset):
+                    probe_page = offset + 1
+                    try:
+                        user = request_page_fn(session, probe_page, user_id, 1)
+                        connection = user.get("events") or {}
+                        info = connection.get("pageInfo") or {}
+                        nodes = connection.get("nodes") or []
+                        if int(info.get("page", -1)) != probe_page:
+                            raise RuntimeError(
+                                f"Page de diagnostic incorrecte : attendue {probe_page}, "
+                                f"reçue {info.get('page')}."
+                            )
+                        if int(info.get("total", -1)) != total_events:
+                            raise RuntimeError(
+                                "Le total annoncé a changé pendant le diagnostic "
+                                f"(page {probe_page} : {info.get('total')})."
+                            )
+                        if info.get("perPage") is not None and int(info["perPage"]) != 1:
+                            raise RuntimeError(
+                                f"Taille de page de diagnostic incorrecte : {info.get('perPage')}."
+                            )
+                        if len(nodes) > 1:
+                            raise RuntimeError(
+                                f"Diagnostic page {probe_page} : {len(nodes)} nœuds pour perPage=1."
+                            )
+                        if nodes:
+                            event = nodes[0]
+                            if not isinstance(event, dict) or event.get("id") is None:
+                                raise RuntimeError(
+                                    f"Diagnostic page {probe_page} : événement sans identifiant."
+                                )
+                            event_id = str(event["id"])
+                            if event_id not in best_events:
+                                best_events[event_id] = event
+                                print(
+                                    f"Événement récupéré à la position {probe_page} : {event_id}."
+                                )
+                    except Exception as exc:
+                        print(
+                            f"Diagnostic position {probe_page} impossible : {exc}"
+                        )
+                    sleep_fn(1)
+
+        recovered = len(best_events) == total_events
         metadata = {
-            "complete": False,
+            "complete": recovered,
             "expected_event_count": total_events,
             "retrieved_event_count": len(best_events),
             "missing_event_count": max(0, total_events - len(best_events)),
-            "page_size": best_page_size,
-            "pagination_errors": strategy_errors,
+            "page_size": 1 if recovered else best_page_size,
+            "pagination_errors": [] if recovered else strategy_errors,
+            "pagination_warnings": strategy_errors if recovered else [],
         }
-        print(
-            "Archive partielle conservée : "
-            f"{len(best_events)}/{total_events} événements uniques."
-        )
+        if recovered:
+            print(
+                "Pagination validée après récupération ciblée : "
+                f"{len(best_events)}/{total_events} événements uniques."
+            )
+        else:
+            print(
+                "Archive partielle conservée : "
+                f"{len(best_events)}/{total_events} événements uniques."
+            )
         return (best_events, metadata) if return_metadata else best_events
 
     raise RuntimeError(
@@ -672,6 +743,7 @@ def collect_event_entrants(player, year=None, reference_file=None, allow_partial
         "missing_entrants": missing_entrants,
         "page_size": pagination["page_size"],
         "pagination_errors": pagination["pagination_errors"],
+        "pagination_warnings": pagination.get("pagination_warnings", []),
     }
 
     save_json(candidate_file, results)

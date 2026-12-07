@@ -204,3 +204,44 @@ def test_returns_best_partial_collection_with_explicit_metadata():
     assert metadata["missing_event_count"] == 1
     assert metadata["page_size"] == 2
     assert len(metadata["pagination_errors"]) == 2
+
+def test_recovers_missing_slot_with_single_item_probes():
+    first = make_user(1, 4, [{"id": "1"}, {"id": "2"}])
+    calls = []
+
+    def request_page(_session, page, _user_id, per_page):
+        calls.append((per_page, page))
+        if per_page == 2:
+            assert page == 2
+            return make_user(2, 4, [{"id": "3"}])
+        if per_page == 1:
+            if page == 3:
+                return make_user(3, 4, [{"id": "3"}])
+            if page == 4:
+                return make_user(4, 4, [{"id": "4"}])
+        raise AssertionError(f"Unexpected request: per_page={per_page}, page={page}")
+
+    events, metadata = collect_paginated_events(
+        session=None,
+        user_id="123",
+        first_user=first,
+        total_events=4,
+        total_pages=2,
+        request_page_fn=request_page,
+        per_page=2,
+        max_attempts=1,
+        sleep_fn=lambda _seconds: None,
+        fallback_page_sizes=(),
+        allow_partial=True,
+        return_metadata=True,
+    )
+
+    assert set(events) == {"1", "2", "3", "4"}
+    assert metadata["complete"] is True
+    assert metadata["retrieved_event_count"] == 4
+    assert metadata["missing_event_count"] == 0
+    assert metadata["page_size"] == 1
+    assert metadata["pagination_errors"] == []
+    assert len(metadata["pagination_warnings"]) == 1
+    assert calls == [(2, 2), (1, 3), (1, 4)]
+
