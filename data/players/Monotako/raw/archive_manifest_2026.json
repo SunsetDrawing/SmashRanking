@@ -1,0 +1,21 @@
+{
+    "schema_version": 1,
+    "tag": "Monotako",
+    "year": 2026,
+    "source": "start.gg",
+    "inventory_scope": "all_startgg_user_events",
+    "status": "partial",
+    "collected_at": "2026-12-07T21:08:32.463877+00:00",
+    "expected_event_count": 498,
+    "retrieved_event_count": 497,
+    "missing_event_count": 1,
+    "events_for_year_retrieved": 109,
+    "missing_entrant_count": 0,
+    "missing_entrants": [],
+    "page_size": 50,
+    "pagination_errors": [
+        "50/page : Collecte incomplète : 497/498 événements uniques. Page 5 toujours incomplète après 3 tentatives : 49/50 événements. IDs reçus : 1282344, 1284700, 1284699, 1284701, 1281103, 1280331, 1279486, 1278713, 1278096, 1278095, 1241247, 1269146, 1272905, 1269607, 1269527, 1264997, 1264999, 1266914, 1265657, 1264957, 1260741, 1231220, 1240532, 1240534, 1260006, 1258563, 1219584, 1257555, 1255909, 1251204, 1250685, 1252107, 1251573, 1250862, 1249306, 1246505, 1246498, 1243766, 1201685, 1241220, 1240570, 1241227, 1239825, 1229043, 1235906, 1232169, 1232168, 1234452, 1231072. PageInfo : {'total': 498, 'totalPages': 10, 'page': 5, 'perPage': 50}.",
+        "25/page : Collecte incomplète : 497/498 événements uniques. Page 9 toujours incomplète après 3 tentatives : 24/25 événements. IDs reçus : 1282344, 1284700, 1284699, 1284701, 1281103, 1280331, 1279486, 1278713, 1278096, 1278095, 1241247, 1269146, 1272905, 1269607, 1269527, 1264997, 1264999, 1266914, 1265657, 1264957, 1260741, 1231220, 1240532, 1240534. PageInfo : {'total': 498, 'totalPages': 20, 'page': 9, 'perPage': 25}.",
+        "10/page : Collecte incomplète : 497/498 événements uniques. Page 22 toujours incomplète après 3 tentatives : 9/10 événements. IDs reçus : 1241247, 1269146, 1272905, 1269607, 1269527, 1264997, 1264999, 1266914, 1265657. PageInfo : {'total': 498, 'totalPages': 50, 'page': 22, 'perPage': 10}."
+    ]
+}
