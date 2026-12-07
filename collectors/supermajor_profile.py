@@ -146,6 +146,7 @@ def load_player_summary(
     player_tag: str,
     startgg_player_id: str,
     year: int,
+    supermajor_player_id: str | None = None,
     archives_dir: str | Path = "data/players",
     character_map_file: str | Path = DEFAULT_CHARACTER_MAP,
 ) -> dict[str, Any] | None:
@@ -155,7 +156,7 @@ def load_player_summary(
         return None
 
     events = json.loads(source.read_text(encoding="utf-8"))
-    expected_player_id = f"S{startgg_player_id}"
+    expected_player_id = supermajor_player_id or f"S{startgg_player_id}"
     summary = summarize_player_events(
         events,
         expected_player_id=expected_player_id,
