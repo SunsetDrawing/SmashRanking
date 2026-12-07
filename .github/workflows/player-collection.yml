@@ -1,4 +1,5 @@
 name: Individual player collection
+run-name: "Player archives: ${{ inputs.player_tag }} / ${{ inputs.year }}"
 
 on:
   workflow_dispatch:
@@ -12,6 +13,14 @@ on:
         description: "Ranking year"
         required: true
         default: "2026"
+        type: string
+      startgg_user_id:
+        description: "Verified public Start.gg user ID (optional for configured players)"
+        required: false
+        type: string
+      startgg_player_id:
+        description: "Verified public Start.gg player ID (optional for configured players)"
+        required: false
         type: string
 
 permissions:
@@ -47,19 +56,29 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve configured player identity
+      - name: Resolve and validate player identity
         id: player
         env:
           PLAYER_TAG: ${{ inputs.player_tag }}
+          STARTGG_USER_ID: ${{ inputs.startgg_user_id }}
+          STARTGG_PLAYER_ID: ${{ inputs.startgg_player_id }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import os
-          from config.players import get_player
-          player = get_player(os.environ["PLAYER_TAG"])
+          from config.players import Player, get_player, resolve_supermajor_player_id
+          tag = os.environ["PLAYER_TAG"].strip()
+          user_id = os.environ.get("STARTGG_USER_ID", "").strip()
+          player_id = os.environ.get("STARTGG_PLAYER_ID", "").strip()
+          if user_id or player_id:
+              if not user_id.isdigit() or not player_id.isdigit():
+                  raise SystemExit("Both public Start.gg IDs must be positive numeric values.")
+              player = Player(tag=tag, startgg_user_id=int(user_id), startgg_player_id=int(player_id))
+          else:
+              player = get_player(tag)
           player.validate_for_supermajor_collection()
           print(f"startgg_user_id={player.startgg_user_id}")
           print(f"startgg_player_id={player.startgg_player_id}")
-          print(f"supermajor_player_id={player.supermajor_player_id}")
+          print(f"supermajor_player_id={resolve_supermajor_player_id(player.startgg_player_id, player.supermajor_player_id)}")
           print(f"player_tag={player.tag}")
           PY
 
@@ -93,6 +112,8 @@ jobs:
           fi
           python -m collectors.event_entrants \
             --player "${{ steps.player.outputs.player_tag }}" \
+            --startgg-user-id "${{ steps.player.outputs.startgg_user_id }}" \
+            --startgg-player-id "${{ steps.player.outputs.startgg_player_id }}" \
             --year "${{ inputs.year }}" \
             --promote
 
