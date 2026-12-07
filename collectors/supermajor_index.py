@@ -97,11 +97,22 @@ def load_curated_player_events(
         if event_id in seen:
             raise ValueError(f"Duplicate curated event {event_id} for player {startgg_player_id}.")
         seen.add(event_id)
+        year = item.get("year")
+        if year is not None:
+            try:
+                year = int(year)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Curated event {event_id} has an invalid year."
+                ) from exc
+            if year < 2000 or year > 2100:
+                raise ValueError(f"Curated event {event_id} has an invalid year.")
         result.append({
             "eventId": event_id,
             "event": str(item.get("event", "Unknown event")),
             "tournament": str(item.get("tournament", "Unknown tournament")),
             "supermajor_event_id": event_mapping[event_id],
+            "year": year,
         })
     return result
 
