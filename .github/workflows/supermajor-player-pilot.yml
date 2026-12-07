@@ -45,7 +45,7 @@ jobs:
           key: smashranking-player-index-v1-${{ github.run_id }}
           restore-keys: |
             smashranking-player-index-v1-
-      - name: Validate local index and verified identity
+      - name: Validate local index and derived Supermajor identity
         run: |
           set -euo pipefail
           if [ ! -s data/index/smashranking_players.sqlite3 ]; then
@@ -93,6 +93,7 @@ jobs:
           from collectors.event_entrants import collect_event_entrants, promote_player_candidate, save_json
           from collectors.reconcile_player_appearances import reconcile_indexed_appearances
           from collectors.supermajor_index import load_verified_links
+          from config.players import resolve_supermajor_player_id
 
           player_id = os.environ["TARGET_STARTGG_PLAYER_ID"]
           players = [p for p in load_players() if str(p.startgg_player_id) == player_id]
@@ -101,13 +102,19 @@ jobs:
           player = players[0]
           records = collect_event_entrants(player=player, year=RANKING_YEAR)
           paths = get_player_paths(player.tag, RANKING_YEAR)
+          supermajor_player_id = load_verified_links().get(str(player.startgg_player_id))
+          if not supermajor_player_id:
+              supermajor_player_id = resolve_supermajor_player_id(
+                  player.startgg_player_id,
+                  player.supermajor_player_id,
+              )
           records = reconcile_indexed_appearances(
               player_id=player.startgg_player_id,
               year=RANKING_YEAR,
               index_db="data/index/smashranking_players.sqlite3",
               records=records,
               supermajor_file=f"data/supermajor/{player_id}.json",
-              supermajor_player_id=load_verified_links()[player_id],
+              supermajor_player_id=supermajor_player_id,
           )
           save_json(paths.event_entrants_candidate, records)
           promote_player_candidate(player, year=RANKING_YEAR, confirm=True)
