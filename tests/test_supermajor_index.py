@@ -265,8 +265,14 @@ def test_supermajor_index_rejects_colliding_derived_and_override_ids(tmp_path, m
     db = sqlite3.connect(db_path)
     db.executescript("""
         CREATE TABLE players(player_id TEXT PRIMARY KEY);
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
         INSERT INTO players VALUES ('10');
         INSERT INTO players VALUES ('20');
+        INSERT INTO tournaments VALUES ('1', 'Tournament', 1767225600);
+        INSERT INTO events VALUES ('101', '1', 'Singles');
+        INSERT INTO player_appearances VALUES ('20', '101');
     """)
     db.commit()
     db.close()
@@ -279,7 +285,7 @@ def test_supermajor_index_rejects_colliding_derived_and_override_ids(tmp_path, m
         ],
     }), encoding="utf-8")
 
-    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {})
+    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {"101": "SM101"})
     with pytest.raises(SupermajorLinkError, match="same Supermajor player ID"):
         supermajor_index.run(
             database=db_path,
