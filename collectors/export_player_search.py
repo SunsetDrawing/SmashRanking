@@ -138,8 +138,20 @@ def export_index(
         if entry is not None:
             entry["supermajor_player_id"] = supermajor_id
 
+    supermajor_owners: dict[str, str] = {}
+    for entry in players:
+        supermajor_id = entry["supermajor_player_id"]
+        startgg_id = str(entry["startgg_player_id"])
+        previous = supermajor_owners.get(supermajor_id)
+        if previous is not None and previous != startgg_id:
+            raise ValueError(
+                f"Supermajor player ID {supermajor_id} is assigned to both "
+                f"Start.gg players {previous} and {startgg_id}."
+            )
+        supermajor_owners[supermajor_id] = startgg_id
+
     # Attach compact Supermajor statistics only when a durable player archive
-    # exists. Raw match data stays in the private archive branch.
+    # exists. Raw match data stays in the archive branch.
     for entry in players:
         summary = load_player_summary(
             player_tag=entry["tag"],
