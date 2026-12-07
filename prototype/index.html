@@ -254,7 +254,7 @@ function renderPlayer(player) {
   const stats = player.supermajor_stats;
   const number = value => Number(value || 0).toLocaleString("fr-FR");
   const characterChips = stats && Array.isArray(stats.characters)
-    ? stats.characters.slice(0, 6).map(character =>
+    ? stats.characters.filter(character => Number(character.set_count) > 0).slice(0, 6).map(character =>
       '<span class="supermajor-character">' + escapeHTML(character.name || character.id) +
       '<small>' + number(character.set_count) + ' sets</small></span>'
     ).join("")
