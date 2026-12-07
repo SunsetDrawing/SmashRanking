@@ -1,0 +1,86 @@
+[
+    {
+        "eventId": "1736824",
+        "tournament": "Expedition AUTUMN 26",
+        "event": "Ladder",
+        "entrantId": 25032888,
+        "entrantName": "RS-LETZ-LGS | Axi0s",
+        "seed": 11,
+        "placement": 21,
+        "numEntrants": 34,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1714743",
+        "tournament": "Expedition AUTUMN 26",
+        "event": "Smash Singles",
+        "entrantId": 24993294,
+        "entrantName": "RS-LETZ-LGS | Axi0s",
+        "seed": 36,
+        "placement": 33,
+        "numEntrants": 36,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1713668",
+        "tournament": "LEMJI Smash Arena #2",
+        "event": "SSBU 1v1",
+        "entrantId": 25210448,
+        "entrantName": "RS-LETZ-LGS | Axi0s",
+        "seed": 7,
+        "placement": 13,
+        "numEntrants": 16,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1634382",
+        "tournament": "Arcalux 2026 - Geek & Gaming Convention",
+        "event": "Super Smash Bros - Squad Strike",
+        "entrantId": 23839747,
+        "entrantName": "RS-LETZ | Axi0s",
+        "seed": 7,
+        "placement": 7,
+        "numEntrants": 9,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1592854",
+        "tournament": "Japan Smash #1 - Japan Day Lux",
+        "event": "SSBU Squad Strike",
+        "entrantId": 23056037,
+        "entrantName": "RS-LETZ | Axi0s",
+        "seed": 5,
+        "placement": 5,
+        "numEntrants": 12,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1540274",
+        "tournament": "Bett-Em-All #2 - MJC Bettembourg",
+        "event": "Super Smash Bros Singles",
+        "entrantId": 22425283,
+        "entrantName": "RS-LETZ | Axi0s",
+        "seed": 32,
+        "placement": 25,
+        "numEntrants": 47,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1539704",
+        "tournament": "LEMJI Smash Arena",
+        "event": "SSBU 1v1",
+        "entrantId": 22639583,
+        "entrantName": "RS-LETZ | Axi0s",
+        "seed": 8,
+        "placement": 7,
+        "numEntrants": 22,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    }
+]
