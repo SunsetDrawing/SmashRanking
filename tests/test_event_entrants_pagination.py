@@ -69,7 +69,7 @@ def test_rejects_duplicate_event_ids_across_pages():
         assert page == 2
         return make_user(2, 3, [{"id": "2"}])
 
-    with pytest.raises(RuntimeError, match=r"3 événements uniques|2/3 événements uniques"):
+    with pytest.raises(RuntimeError, match=r"Doublons détectés entre les pages"):
         collect_paginated_events(
             session=None,
             user_id="123",
