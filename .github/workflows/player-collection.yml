@@ -117,7 +117,8 @@ jobs:
             --startgg-user-id "${{ steps.player.outputs.startgg_user_id }}" \
             --startgg-player-id "${{ steps.player.outputs.startgg_player_id }}" \
             --year "${{ inputs.year }}" \
-            --promote
+            --promote \
+            --allow-partial
 
       - name: Collect Supermajor matches
         env:
@@ -218,20 +219,68 @@ jobs:
           tag = os.environ["PLAYER_TAG"]
           year = int(os.environ["YEAR"])
           paths = get_player_paths(tag, year)
-          sources = (paths.event_entrants, paths.supermajor)
-          for source in sources:
-              if not source.is_file():
-                  raise SystemExit(f"Archive source missing: {source}")
-              payload = json.loads(source.read_text(encoding="utf-8"))
-              if not isinstance(payload, list) or not payload:
-                  raise SystemExit(f"Archive must be a non-empty JSON list: {source}")
+          event_source = paths.event_entrants if paths.event_entrants.is_file() else paths.event_entrants_candidate
+          manifest_source = paths.archive_manifest if paths.archive_manifest.is_file() else paths.archive_manifest_candidate
+          if not event_source.is_file() or not manifest_source.is_file():
+              raise SystemExit("Start.gg event archive or its manifest is missing.")
+          events = json.loads(event_source.read_text(encoding="utf-8"))
+          manifest = json.loads(manifest_source.read_text(encoding="utf-8"))
+          if not isinstance(events, list) or not events:
+              raise SystemExit("Start.gg archive must contain at least one usable event.")
+          if manifest.get("status") not in {"complete", "partial"}:
+              raise SystemExit("Unknown Start.gg archive status.")
 
           destination_root = Path("archive-repo") / "data" / "players" / paths.root.name / "raw"
           destination_root.mkdir(parents=True, exist_ok=True)
-          for source in sources:
-              destination = destination_root / source.name
-              shutil.copy2(source, destination)
-              print(f"Prepared {destination}")
+          event_destination = destination_root / paths.event_entrants.name
+          manifest_destination = destination_root / paths.archive_manifest.name
+
+          existing_manifest = None
+          if manifest_destination.is_file():
+              existing_manifest = json.loads(manifest_destination.read_text(encoding="utf-8"))
+          existing_events = None
+          if event_destination.is_file():
+              existing_events = json.loads(event_destination.read_text(encoding="utf-8"))
+
+          # A legacy archive without a manifest is treated as complete. Never
+          # replace it with a partial candidate.
+          existing_status = (
+              existing_manifest.get("status")
+              if isinstance(existing_manifest, dict)
+              else ("complete" if existing_events is not None else None)
+          )
+          replace_event_archive = existing_events is None
+          if existing_status == "partial":
+              if manifest["status"] == "complete":
+                  replace_event_archive = True
+              elif int(manifest.get("retrieved_event_count", 0)) > int((existing_manifest or {}).get("retrieved_event_count", 0)):
+                  replace_event_archive = True
+          elif existing_status == "complete":
+              if manifest["status"] == "complete" and existing_events != events:
+                  raise SystemExit("Existing complete Start.gg archive differs; refusing to overwrite.")
+              replace_event_archive = False
+
+          if replace_event_archive:
+              shutil.copy2(event_source, event_destination)
+              shutil.copy2(manifest_source, manifest_destination)
+              print(f"Published {manifest['status']} Start.gg archive: {manifest.get('retrieved_event_count')}/{manifest.get('expected_event_count')}")
+          else:
+              print("Existing Start.gg archive retained; candidate cannot replace a complete archive or improve the current partial archive.")
+
+          # Supermajor is independent supplementary data. Preserve existing
+          # files unless the candidate is identical.
+          supermajor_source = paths.supermajor
+          if not supermajor_source.is_file():
+              raise SystemExit(f"Supermajor archive source missing: {supermajor_source}")
+          supermajor_destination = destination_root / paths.supermajor.name
+          if supermajor_destination.is_file():
+              old = json.loads(supermajor_destination.read_text(encoding="utf-8"))
+              new = json.loads(supermajor_source.read_text(encoding="utf-8"))
+              if old != new:
+                  raise SystemExit("Existing Supermajor archive differs; refusing to overwrite.")
+          else:
+              shutil.copy2(supermajor_source, supermajor_destination)
+          print(f"Prepared {supermajor_destination}")
           PY
 
           cd archive-repo
