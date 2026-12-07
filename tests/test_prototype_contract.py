@@ -130,3 +130,5 @@ def test_supermajor_pilot_supports_derived_ids_without_verified_registry_entry()
     assert "resolve_supermajor_player_id" in workflow
     assert "supermajor_player_id=supermajor_player_id" in workflow
     assert "load_verified_links().get" in workflow
+    assert '--year "$YEAR"' in workflow
+    assert "Supermajor player collection pilot" in workflow
