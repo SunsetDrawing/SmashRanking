@@ -285,6 +285,10 @@ def run(
     with requests.Session() as session:
         session.headers.update(build_headers())
         for startgg_id, supermajor_id in selected.items():
+            # Players without a mapped Supermajor event have nothing to collect.
+            # Their derived identity is still exposed by the public player index.
+            if not plan[startgg_id]:
+                continue
             summaries.append(collect_linked_player(
                 session, startgg_id, supermajor_id, plan[startgg_id], output_dir
             ))
