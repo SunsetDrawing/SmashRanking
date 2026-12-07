@@ -153,13 +153,16 @@ def find_player_events(
                 """,
                 (item["eventId"],),
             ).fetchone()
-            if (
-                date_row is None
-                or date_row["start_at"] is None
-                or datetime.fromtimestamp(
+            if date_row is not None and date_row["start_at"] is not None:
+                event_year = datetime.fromtimestamp(
                     int(date_row["start_at"]), timezone.utc
-                ).year != year
-            ):
+                ).year
+            else:
+                # A curated appearance may refer to an event outside the
+                # geographic/player-index pilot. In that case its year must be
+                # explicitly recorded in the verified registry; never infer it.
+                event_year = item.get("year")
+            if event_year is None or int(event_year) != year:
                 continue
         merged.setdefault(item["eventId"], item)
     return sorted(merged.values(), key=lambda item: item["eventId"])
