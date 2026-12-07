@@ -249,22 +249,47 @@ def run(
     db = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     try:
-        indexed_ids = [
-            str(row["player_id"])
-            for row in db.execute(
-                "SELECT player_id FROM players ORDER BY player_id"
-            ).fetchall()
-        ]
-        # Every indexed Start.gg player gets the conventional S{Player.id}
-        # identity. Curator-verified registry entries remain explicit overrides
-        # for the rare case where a player's Supermajor ID differs.
+        if player_id is None:
+            mapped_event_ids = sorted(event_mapping)
+            indexed_ids = set()
+            if mapped_event_ids:
+                placeholders = ",".join("?" for _ in mapped_event_ids)
+                indexed_ids = {
+                    str(row["player_id"])
+                    for row in db.execute(
+                        f"""
+                        SELECT DISTINCT a.player_id
+                        FROM player_appearances a
+                        JOIN events e ON e.event_id = a.event_id
+                        WHERE e.event_id IN ({placeholders})
+                        """,
+                        mapped_event_ids,
+                    ).fetchall()
+                }
+            # Keep curated identities in the plan even if their appearance is
+            # supplied separately in the curated player-event registry.
+            indexed_ids.update(links)
+        else:
+            exists = db.execute(
+                "SELECT 1 FROM players WHERE player_id = ?",
+                (str(player_id),),
+            ).fetchone()
+            if exists is None:
+                raise ValueError(
+                    f"Start.gg player {player_id} is not present in the player index."
+                )
+            indexed_ids = {str(player_id)}
+
+        # Every eligible indexed Start.gg player gets the conventional S{Player.id}
+        # identity. Curator-verified registry entries remain explicit overrides.
         selected = {
             key: links.get(key, resolve_supermajor_player_id(key))
-            for key in indexed_ids
-            if player_id is None or key == str(player_id)
+            for key in sorted(indexed_ids)
         }
-        if player_id is not None and not selected:
-            raise ValueError(f"Start.gg player {player_id} is not present in the player index.")
+        if len(set(selected.values())) != len(selected):
+            raise SupermajorLinkError(
+                "Two Start.gg players resolve to the same Supermajor player ID."
+            )
 
         plan = {}
         for key in selected:
