@@ -84,3 +84,31 @@ def test_power_ranking_rejects_unknown_scoring_profile():
         json={"players": ["SUNSET", "Glutonny"], "year": 2026, "rank_profile": "made_up"},
     )
     assert response.status_code == 422
+
+
+def test_player_archive_status_reports_ready_archives(monkeypatch):
+    import api.archive_store
+
+    monkeypatch.setattr(api.archive_store, "sync_player_archives", lambda tag, year: [])
+    response = client.get("/api/players/SUNSET/archive-status", params={"year": 2026})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ready"] is True
+    assert payload["status"] == "ready"
+    assert payload["missing_files"] == []
+
+
+def test_player_archive_status_reports_missing_archives(monkeypatch):
+    import api.archive_store
+
+    monkeypatch.setattr(
+        api.archive_store,
+        "sync_player_archives",
+        lambda tag, year: [f"data/players/{tag}/raw/supermajor_{year}.json"],
+    )
+    response = client.get("/api/players/SUNSET/archive-status", params={"year": 2026})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ready"] is False
+    assert payload["status"] == "partial"
+    assert payload["missing_files"] == ["data/players/SUNSET/raw/supermajor_2026.json"]
