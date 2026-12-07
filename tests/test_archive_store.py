@@ -25,13 +25,18 @@ def test_sync_player_archives_downloads_and_validates_json(tmp_path, monkeypatch
     paths = SimpleNamespace(event_entrants=entrants, supermajor=supermajor)
     monkeypatch.setattr(archive_store, "get_player_paths", lambda tag, year: paths)
     monkeypatch.setattr(archive_store, "PROJECT_DIR", tmp_path)
-    monkeypatch.setattr(archive_store, "requests", SimpleNamespace(
-        get=lambda url, timeout: FakeResponse(payload=[{"eventId": "123"}])
-    ))
+    requested_urls = []
+    def fake_get(url, timeout):
+        requested_urls.append(url)
+        return FakeResponse(payload=[{"eventId": "123"}])
+
+    monkeypatch.setattr(archive_store, "requests", SimpleNamespace(get=fake_get))
 
     missing = archive_store.sync_player_archives("Test Player", 2026)
 
     assert missing == []
+    assert len(requested_urls) == 2
+    assert all("Test%2520Player" in url for url in requested_urls)
     assert entrants.exists() and supermajor.exists()
     assert '"eventId": "123"' in entrants.read_text(encoding="utf-8")
 
