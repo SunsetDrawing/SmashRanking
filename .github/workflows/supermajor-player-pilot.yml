@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: supermajor-verified-player-pilot
+  group: smashranking-data-archives
   cancel-in-progress: false
 
 jobs:
