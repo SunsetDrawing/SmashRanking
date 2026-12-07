@@ -43,8 +43,8 @@ def test_summarize_supermajor_events_counts_matches_and_character_sets():
     assert summary["match_wins"] == 2
     assert summary["match_losses"] == 1
     assert summary["characters"] == [
-        {"id": "A1339", "name": "Young Link", "event_count": 1, "set_count": 2},
         {"id": "A1795", "name": "Aegis", "event_count": 1, "set_count": 2},
+        {"id": "A1339", "name": "Young Link", "event_count": 1, "set_count": 2},
     ]
 
 
