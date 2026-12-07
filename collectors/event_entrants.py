@@ -340,6 +340,104 @@ def promote_player_candidate(player, year=None, confirm=False):
     )
 
 
+def collect_paginated_events(
+    session,
+    user_id,
+    first_user,
+    total_events,
+    total_pages,
+    request_page_fn=request_page,
+    per_page=PER_PAGE,
+    max_attempts=MAX_RETRIES,
+    retry_delay=2,
+    sleep_fn=time.sleep,
+):
+    """Retry underfilled pages while preserving strict completeness checks."""
+    all_events = {}
+    duplicate_ids = []
+
+    for page in range(1, total_pages + 1):
+        expected_count = min(per_page, total_events - ((page - 1) * per_page))
+        if expected_count <= 0:
+            raise RuntimeError(f"Pagination incohérente : page {page} sans résultat attendu.")
+
+        page_nodes = None
+        last_page_info = {}
+        nodes = []
+
+        for attempt in range(1, max_attempts + 1):
+            user = (
+                first_user
+                if page == 1 and attempt == 1
+                else request_page_fn(session, page, user_id)
+            )
+            connection = user.get("events") or {}
+            info = connection.get("pageInfo") or {}
+            nodes = connection.get("nodes") or []
+            last_page_info = info
+
+            if int(info.get("page", -1)) != page:
+                raise RuntimeError(
+                    f"Page incorrecte : attendue {page}, reçue {info.get('page')}."
+                )
+            if int(info.get("total", -1)) != total_events:
+                raise RuntimeError(
+                    "Le total annoncé par start.gg a changé pendant "
+                    f"la collecte (page {page} : {info.get('total')} au lieu de {total_events})."
+                )
+            if len(nodes) == expected_count:
+                page_nodes = nodes
+                break
+            if len(nodes) > expected_count:
+                raise RuntimeError(
+                    f"Page {page} surchargée : {len(nodes)} événements reçus, "
+                    f"{expected_count} attendus."
+                )
+
+            print(
+                f"Page {page}/{total_pages} sous-remplie : "
+                f"{len(nodes)}/{expected_count} événements "
+                f"(tentative {attempt}/{max_attempts})."
+            )
+            if attempt < max_attempts:
+                sleep_fn(retry_delay * attempt)
+
+        if page_nodes is None:
+            returned_ids = [
+                str(item.get("id"))
+                for item in nodes
+                if isinstance(item, dict) and item.get("id") is not None
+            ]
+            raise RuntimeError(
+                f"Page {page} toujours incomplète après {max_attempts} tentatives : "
+                f"{len(nodes)}/{expected_count} événements. "
+                f"IDs reçus : {', '.join(returned_ids)}. PageInfo : {last_page_info}."
+            )
+
+        print(
+            f"Page {page}/{total_pages} | Événements reçus : {len(page_nodes)} "
+            f"| Total annoncé : {total_events}"
+        )
+
+        for event in page_nodes:
+            event_id = str(event["id"])
+            if event_id in all_events:
+                duplicate_ids.append(event_id)
+            else:
+                all_events[event_id] = event
+
+        if page < total_pages:
+            sleep_fn(0.5)
+
+    if duplicate_ids or len(all_events) != total_events:
+        raise RuntimeError(
+            "Collecte toujours incomplète après les nouvelles tentatives : "
+            f"{len(all_events)}/{total_events} événements uniques. "
+            f"Doublons entre pages : {', '.join(sorted(set(duplicate_ids))) or 'aucun'}."
+        )
+    return all_events
+
+
 def collect_event_entrants(player, year=None, reference_file=None):
     """
     Collecte les événements d'un joueur pour une année donnée.
@@ -398,48 +496,16 @@ def collect_event_entrants(player, year=None, reference_file=None):
         print("Événements annoncés :", total_events)
         print("Pages annoncées :", total_pages)
 
-        all_events = {}
-        expected_total = total_events
+        expected_total = int(total_events)
+        total_pages = int(total_pages)
 
-        for page in range(1, total_pages + 1):
-            user = (
-                first_user
-                if page == 1
-                else request_page(session, page, user_id)
-            )
-
-            connection = user["events"]
-            info = connection["pageInfo"]
-            nodes = connection["nodes"]
-
-            if info["page"] != page:
-                raise RuntimeError(
-                    f"Page incorrecte : attendue {page}, "
-                    f"reçue {info['page']}."
-                )
-
-            if info["total"] != expected_total:
-                raise RuntimeError(
-                    "Le total annoncé a changé pendant la collecte."
-                )
-
-            print(
-                f"Page {page}/{total_pages} "
-                f"| Événements reçus : {len(nodes)}"
-            )
-
-            for event in nodes:
-                event_id = str(event["id"])
-
-                if event_id in all_events:
-                    raise RuntimeError(
-                        f"Événement dupliqué : {event_id}"
-                    )
-
-                all_events[event_id] = event
-
-            if page < total_pages:
-                time.sleep(0.5)
+        all_events = collect_paginated_events(
+            session=session,
+            user_id=user_id,
+            first_user=first_user,
+            total_events=expected_total,
+            total_pages=total_pages,
+        )
 
     finally:
         session.close()
