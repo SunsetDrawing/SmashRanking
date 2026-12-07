@@ -72,7 +72,7 @@ def load_curated_player_events(
     startgg_player_id: str,
     event_mapping: dict[str, str],
     path: str | Path = PLAYER_EVENTS_FILE,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Load explicitly verified player/event appearances missing from the local index."""
     source = Path(path)
     if not source.is_file():
@@ -121,7 +121,7 @@ def find_player_events(
     db: sqlite3.Connection,
     startgg_player_id: str,
     event_mapping: dict[str, str],
-    curated_events: list[dict[str, str]] | None = None,
+    curated_events: list[dict[str, Any]] | None = None,
     year: int | None = None,
 ) -> list[dict[str, str]]:
     rows = db.execute("""
