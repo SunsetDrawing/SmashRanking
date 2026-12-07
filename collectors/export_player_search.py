@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config.players import resolve_supermajor_player_id
+from config.settings import RANKING_YEAR
+from collectors.supermajor_profile import load_player_summary
 
 
 def load_verified_supermajor_links(path: str | Path) -> dict[str, str]:
@@ -40,6 +42,8 @@ def export_index(
     output: str | Path,
     profiles_file: str | Path = "config/players.json",
     supermajor_links_file: str | Path = "config/supermajor_players.json",
+    archives_dir: str | Path = "data/players",
+    year: int = RANKING_YEAR,
 ) -> int:
     db_path = Path(database)
     if not db_path.is_file():
@@ -83,6 +87,7 @@ def export_index(
     # intentional and must not be interpreted as a competitive result.
     by_player_id = {str(player["startgg_player_id"]): player for player in players}
     profiles_path = Path(profiles_file)
+    profile_supermajor_links: dict[str, str] = {}
     if profiles_path.is_file():
         profile_data = json.loads(profiles_path.read_text(encoding="utf-8"))
         profiles = profile_data.get("players", [])
@@ -90,6 +95,8 @@ def export_index(
             if not profile.get("enabled", True) or not profile.get("startgg_player_id"):
                 continue
             player_id = str(profile["startgg_player_id"])
+            if profile.get("supermajor_player_id"):
+                profile_supermajor_links[player_id] = str(profile["supermajor_player_id"]).strip()
             entry = by_player_id.get(player_id)
             if entry is None:
                 slug = profile.get("startgg_profile_url", "").rstrip("/").split("/")[-1]
@@ -122,10 +129,27 @@ def export_index(
         entry["supermajor_player_id"] = resolve_supermajor_player_id(
             entry["startgg_player_id"]
         )
+    for startgg_id, supermajor_id in profile_supermajor_links.items():
+        entry = by_player_id.get(startgg_id)
+        if entry is not None:
+            entry["supermajor_player_id"] = supermajor_id
     for startgg_id, supermajor_id in load_verified_supermajor_links(supermajor_links_file).items():
         entry = by_player_id.get(startgg_id)
         if entry is not None:
             entry["supermajor_player_id"] = supermajor_id
+
+    # Attach compact Supermajor statistics only when a durable player archive
+    # exists. Raw match data stays in the private archive branch.
+    for entry in players:
+        summary = load_player_summary(
+            player_tag=entry["tag"],
+            startgg_player_id=str(entry["startgg_player_id"]),
+            year=year,
+            supermajor_player_id=entry["supermajor_player_id"],
+            archives_dir=archives_dir,
+        )
+        if summary is not None:
+            entry["supermajor_stats"] = summary
 
     players.sort(key=lambda player: (player["tag"].casefold(), str(player["startgg_player_id"])))
     destination = Path(output)
@@ -148,8 +172,16 @@ def main() -> int:
     parser.add_argument("--db", default="data/index/smashranking_players.sqlite3")
     parser.add_argument("--output", default="prototype/data/player-index.json")
     parser.add_argument("--supermajor-links", default="config/supermajor_players.json")
+    parser.add_argument("--archives-dir", default="data/players")
+    parser.add_argument("--year", type=int, default=RANKING_YEAR)
     args = parser.parse_args()
-    count = export_index(args.db, args.output, supermajor_links_file=args.supermajor_links)
+    count = export_index(
+        args.db,
+        args.output,
+        supermajor_links_file=args.supermajor_links,
+        archives_dir=args.archives_dir,
+        year=args.year,
+    )
     print(f"Exported {count} searchable players to {args.output}")
     return 0
 
