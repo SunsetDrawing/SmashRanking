@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: smashranking-player-collection-${{ inputs.player_tag }}
+  group: smashranking-data-archives
   cancel-in-progress: false
 
 jobs:
