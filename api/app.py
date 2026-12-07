@@ -1,3 +1,4 @@
+import json
 import os
 import requests
 from fastapi import FastAPI, HTTPException, Query
@@ -95,7 +96,7 @@ def player_archive_status(tag: str, year: int = Query(default=2026, ge=2000, le=
     manifest = {}
     if paths.archive_manifest.is_file():
         try:
-            manifest = __import__("json").loads(paths.archive_manifest.read_text(encoding="utf-8"))
+            manifest = json.loads(paths.archive_manifest.read_text(encoding="utf-8"))
         except Exception as error:
             raise HTTPException(status_code=503, detail="Le manifeste d'archive est invalide.") from error
 
@@ -263,7 +264,6 @@ def calculate_power_ranking(payload: PowerRankingRequest):
             },
         )
 
-    import json
     from config.paths import get_player_paths
     partial_players = []
     for tag in normalized_players:
