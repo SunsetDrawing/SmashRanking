@@ -165,7 +165,7 @@ Dans GitHub Actions, le workflow manuel **Start.gg player index pilot** propose 
 
 ## Intégration Supermajor avec l'index Start.gg
 
-Les identités Supermajor sont conservées dans `config/supermajor_players.json`. Seules les associations portant le statut `verified` sont exportées dans l'index public et utilisées par le collecteur. Les statuts `candidate` et `rejected` ne déclenchent aucune requête. Une correspondance ne doit jamais être déduite du seul tag joueur.
+L'identifiant Supermajor est dérivé par défaut de l'identifiant numérique Start.gg : `S` suivi du `Player.id` (par exemple `2168458` devient `S2168458`). Cette convention a été vérifiée sur un échantillon de 30 joueurs ayant au moins un événement Supermajor connu. Le registre facultatif `config/supermajor_players.json` reste disponible pour documenter des exceptions : seules les associations `verified` remplacent la valeur dérivée. Les entrées `candidate` et `rejected` ne sont pas utilisées comme identités alternatives.
 
 Le collecteur `collectors.supermajor_index` relie ces identités aux participations Start.gg présentes dans la base SQLite, puis ne traite que les événements disposant d'une correspondance validée dans `config/supermajor_events.json`.
 
@@ -183,4 +183,4 @@ python -m collectors.supermajor_index --player-id 2168458
 
 Les variables Supermajor existantes dans `.env` sont requises. Les résultats bruts sont enregistrés sous `data/supermajor/<startgg_player_id>.json`, avec les erreurs par événement dans le fichier voisin `.errors.json`. Les objets de match sont conservés sans projection afin de ne pas perdre d'éventuels champs de personnages, jeux, stages ou Upset Factors. La présence et la complétude de ces champs dépendent des données effectivement retournées par Supermajor.
 
-Cette première intégration est volontairement limitée aux identités vérifiées et aux événements déjà mappés. Elle n'effectue pas de découverte automatique des identifiants Supermajor, ne présume pas que le préfixe `S` suivi d'un ID Start.gg constitue une règle générale, et ne modifie ni les données Start.gg brutes ni le moteur de scoring. L'extension à grande échelle nécessite d'abord une méthode de résolution Supermajor documentée ou une validation explicite des liens.
+Le collecteur applique désormais la convention `S + Start.gg Player.id` à tous les joueurs présents dans l'index, sans saisie manuelle obligatoire. Il ne traite toujours que les événements disposant d'une correspondance validée dans `config/supermajor_events.json`. Si Supermajor ne reconnaît pas un identifiant dérivé, l'erreur est consignée par événement ; aucun autre identifiant n'est deviné. Un lien `verified` dans le registre permet de définir explicitement une exception. Cette intégration ne modifie ni les données Start.gg brutes ni le moteur de scoring.
