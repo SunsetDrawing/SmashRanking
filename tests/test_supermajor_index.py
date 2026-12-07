@@ -64,6 +64,55 @@ def test_find_player_events_only_returns_mapped_events():
     db.close()
 
 
+def test_curated_event_year_is_preserved_and_can_cover_event_outside_index(tmp_path):
+    from collectors.supermajor_index import load_curated_player_events
+
+    registry = tmp_path / "player-events.json"
+    registry.write_text(json.dumps({
+        "schema_version": 1,
+        "players": {
+            "2826131": [{
+                "startgg_event_id": "1540274",
+                "tournament": "Bett-Em-All #2 - MJC Bettembourg",
+                "event": "Super Smash Bros Singles",
+                "year": 2026,
+            }]
+        },
+    }), encoding="utf-8")
+
+    curated = load_curated_player_events(
+        "2826131",
+        {"1540274": "S1540274"},
+        registry,
+    )
+    assert curated[0]["year"] == 2026
+
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+    """)
+
+    events = find_player_events(
+        db,
+        "2826131",
+        {"1540274": "S1540274"},
+        curated,
+        year=2026,
+    )
+
+    assert events == [{
+        "eventId": "1540274",
+        "event": "Super Smash Bros Singles",
+        "tournament": "Bett-Em-All #2 - MJC Bettembourg",
+        "supermajor_event_id": "S1540274",
+        "year": 2026,
+    }]
+    db.close()
+
+
 def test_collect_linked_player_preserves_raw_character_fields(tmp_path):
     class FakeSession:
         pass
