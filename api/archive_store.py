@@ -32,7 +32,10 @@ def sync_player_archives(player_tag: str, year: int) -> list[str]:
         url = (
             "https://raw.githubusercontent.com/"
             f"{REPOSITORY}/{quote(branch, safe='')}/"
-            f"data/players/{folder}/{destination.parent.name}/{destination.name}"
+            # The archive branch stores URL-encoded folder names literally
+            # (for example, "Starving%20Venom"). Encode the percent sign
+            # again so the HTTP client does not turn it into a space.
+            f"data/players/{quote(folder, safe='')}/{destination.parent.name}/{destination.name}"
         )
         response = requests.get(url, timeout=TIMEOUT_SECONDS)
         if response.status_code == 404:
