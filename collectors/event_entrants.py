@@ -567,24 +567,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--player", help="Configured player tag.")
     parser.add_argument("--year", type=int, default=RANKING_YEAR)
-    parser.add_argument(
-        "--promote",
-        action="store_true",
-        help="Promote the validated candidate to the player's archive.",
-    )
+    parser.add_argument("--startgg-user-id", type=int, help="Verified public Start.gg user ID.")
+    parser.add_argument("--startgg-player-id", type=int, help="Verified public Start.gg player ID.")
+    parser.add_argument("--promote", action="store_true", help="Promote the validated candidate.")
     args = parser.parse_args()
 
-    if not args.player:
+    if args.startgg_user_id or args.startgg_player_id:
+        if not args.player or not args.startgg_user_id or not args.startgg_player_id:
+            parser.error("External identities require --player, --startgg-user-id and --startgg-player-id.")
+        player = Player(
+            tag=args.player,
+            startgg_user_id=args.startgg_user_id,
+            startgg_player_id=args.startgg_player_id,
+        )
+    elif args.player:
+        player = get_player(args.player)
+    else:
         if args.promote:
             parser.error("--promote requires --player.")
         player = get_player("SUNSET")
-        return collect_event_entrants(
-            player=player,
-            year=args.year,
-            reference_file=EVENT_ENTRANTS_FILE,
-        )
+        return collect_event_entrants(player=player, year=args.year, reference_file=EVENT_ENTRANTS_FILE)
 
-    player = get_player(args.player)
     results = collect_event_entrants(
         player=player,
         year=args.year,
