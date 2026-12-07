@@ -43,24 +43,35 @@ async function refreshArchiveStatuses(){
       const payload=await response.json();
       if(!response.ok)throw new Error(payload.detail||"Vérification indisponible");
       if(!node.isConnected)return;
-      if(payload.ready){node.className="archive-status ready";node.textContent="✓ Archives complètes · "+payload.year;const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');if(collectButton){collectButton.disabled=true;collectButton.textContent="Archives déjà complètes";}}
-      else{node.className="archive-status "+(payload.status==="partial"?"partial":"unavailable");node.textContent="⚠ Archives incomplètes · "+payload.missing_files.length+" fichier(s) manquant(s)";node.title=payload.missing_files.join("\n");const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');if(collectButton&&collectButton.textContent==="Archives déjà complètes"){collectButton.disabled=false;collectButton.textContent="Rechercher les archives";}}
+      const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');
+      if(payload.partial){node.className="archive-status partial";const a=payload.archive||{};node.textContent="⚠ Archive partielle · "+(a.retrieved_event_count??"?")+"/"+(a.expected_event_count??"?")+" événements historiques récupérés"+(a.missing_entrant_count? " · "+a.missing_entrant_count+" inscription(s) sans données":"");node.title="Cette archive peut produire un classement incomplet.";if(collectButton){collectButton.disabled=false;collectButton.textContent="Réessayer la collecte";}}
+      else if(payload.ready){node.className="archive-status ready";node.textContent="✓ Archives complètes · "+payload.year;if(collectButton){collectButton.disabled=true;collectButton.textContent="Archives déjà complètes";}}
+      else{node.className="archive-status "+(payload.status==="partial"?"partial":"unavailable");node.textContent="⚠ Archives indisponibles · "+payload.missing_files.length+" fichier(s) manquant(s)";node.title=payload.missing_files.join("\n");if(collectButton&&collectButton.textContent==="Archives déjà complètes"){collectButton.disabled=false;collectButton.textContent="Rechercher les archives";}}
     }catch{if(!node.isConnected)return;node.className="archive-status error";node.textContent="? Disponibilité impossible à vérifier";}
   }));
 }
 
 function renderResults(result){
-  const rows=result.players.map(p=>'<tr><td>'+p.position+'</td><td><b>'+esc(p.tag)+'</b></td><td>'+Number(p.total_score).toFixed(2)+'</td><td>'+Number(p.placement_points).toFixed(2)+'</td><td>'+Number(p.uf_points).toFixed(2)+'</td><td>'+p.events_scored+'/'+p.events_total+'</td></tr>').join('');
-  $("results").innerHTML='<div style="overflow-x:auto;margin-top:16px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>Pos.</th><th>Joueur</th><th>Total</th><th>Placement</th><th>UF</th><th>Événements</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  const warning=result.partial?'<div class="notice"><b>Classement partiel</b>Au moins un historique Start.gg est incomplet. Des résultats de la saison peuvent manquer ; les scores et positions pourront évoluer après une collecte complète.</div>':'';
+  const rows=result.players.map(p=>'<tr><td>'+p.position+'</td><td><b>'+esc(p.tag)+'</b>'+(p.archive_status==="partial"?' <span style="color:#95651f;font-size:10px">PARTIEL</span>':'')+'</td><td>'+Number(p.total_score).toFixed(2)+'</td><td>'+Number(p.placement_points).toFixed(2)+'</td><td>'+Number(p.uf_points).toFixed(2)+'</td><td>'+p.events_scored+'/'+p.events_total+'</td></tr>').join('');
+  $("results").innerHTML=warning+'<div style="overflow-x:auto;margin-top:16px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>Pos.</th><th>Joueur</th><th>Total</th><th>Placement</th><th>UF</th><th>Événements</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 async function calculateRanking(){
   if(players.length<2){$("status").textContent="Ajoute au moins deux joueurs pour calculer un Power Ranking.";return}
   $("calculate").disabled=true;$("status").textContent="Calcul en cours sur le moteur SmashRanking…";$("results").innerHTML="";lastResult=null;$("resultJson").disabled=true;$("resultCsv").disabled=true;
+  const request=async allowPartial=>fetch(API_BASE+"/api/power-rankings/calculate",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({players:players.map(p=>p.tag),year:Number($("year").value),rank_profile:$("profile").value,allow_partial_archives:allowPartial})});
   try{
-    const response=await fetch(API_BASE+"/api/power-rankings/calculate",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({players:players.map(p=>p.tag),year:Number($("year").value),rank_profile:$("profile").value})});
-    const payload=await response.json();
+    let response=await request(false);
+    let payload=await response.json();
+    if(!response.ok&&payload.detail&&payload.detail.code==="PARTIAL_ARCHIVES_REQUIRES_CONSENT"){
+      const lines=(payload.detail.players||[]).map(p=>p.tag+" : "+p.retrieved_event_count+"/"+p.expected_event_count+" événements historiques récupérés ("+p.missing_event_count+" manquants"+(p.missing_entrant_count?"; "+p.missing_entrant_count+" inscription(s) sans données":"")+")");
+      const message="Attention : certaines archives sont incomplètes.\n\n"+lines.join("\n")+"\n\nDes événements de la saison sélectionnée peuvent manquer et fausser le classement. Voulez-vous tout de même utiliser ces archives partielles ?";
+      if(!window.confirm(message))throw new Error("Calcul annulé : les archives partielles n'ont pas été utilisées.");
+      response=await request(true);
+      payload=await response.json();
+    }
     if(!response.ok){const detail=payload.detail;if(detail&&detail.code==="PLAYER_ARCHIVES_UNAVAILABLE"){const missing=(detail.players||[]).map(p=>p.tag+" ("+p.missing_files.length+" fichier(s) manquant(s))").join(", ");throw new Error(detail.message+" Joueurs concernés : "+missing)}throw new Error(typeof detail==="string"?detail:"Le serveur a refusé le calcul (HTTP "+response.status+").")}
-    lastResult=payload;renderResults(payload);$("status").textContent="Classement calculé : "+payload.players_count+" joueurs · "+payload.year+" · "+payload.rank_profile;$("resultJson").disabled=false;$("resultCsv").disabled=false;
+    lastResult=payload;renderResults(payload);$("status").textContent=(payload.partial?"⚠ Classement PARTIEL":"Classement calculé")+" : "+payload.players_count+" joueurs · "+payload.year+" · "+payload.rank_profile;$("resultJson").disabled=false;$("resultCsv").disabled=false;
   }catch(error){$("status").textContent=error.message||"Impossible de joindre l’API SmashRanking."}
   finally{$("calculate").disabled=false}
 }
@@ -94,7 +105,7 @@ $("roster").addEventListener("click",async event=>{
   }
 });
 $("resultJson").addEventListener("click",()=>{if(!lastResult)return;download("smashranking-power-ranking-"+lastResult.year+".json",JSON.stringify(lastResult,null,2)+"\n","application/json;charset=utf-8")});
-$("resultCsv").addEventListener("click",()=>{if(!lastResult)return;const cols=["position","tag","total_score","placement_points","uf_points","events_total","events_scored","events_excluded","events_unscored","anomaly_count"];const rows=[cols,...lastResult.players.map(p=>cols.map(k=>p[k]??""))];download("smashranking-power-ranking-"+lastResult.year+".csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n","text/csv;charset=utf-8")});
+$("resultCsv").addEventListener("click",()=>{if(!lastResult)return;const cols=["position","tag","archive_status","archive_expected_events","archive_retrieved_events","archive_missing_events","total_score","placement_points","uf_points","events_total","events_scored","events_excluded","events_unscored","anomaly_count"];const rows=[cols,...lastResult.players.map(p=>cols.map(k=>p[k]??""))];download("smashranking-power-ranking-"+lastResult.year+".csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n","text/csv;charset=utf-8")});
 
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"'}
 function download(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}

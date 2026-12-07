@@ -135,3 +135,38 @@ def test_rejects_page_info_with_unexpected_page_size():
             sleep_fn=lambda _seconds: None,
         )
 
+
+
+
+def test_returns_best_partial_collection_with_explicit_metadata():
+    first = make_user(1, 4, [{"id": "1"}, {"id": "2"}])
+
+    def request_page(_session, page, _user_id, per_page):
+        if per_page == 2:
+            return make_user(2, 4, [{"id": "3"}])
+        if per_page == 1:
+            return make_user(page, 4, [] if page == 2 else [{"id": str(page)}])
+        raise AssertionError(f"Unexpected page size: {per_page}")
+
+    events, metadata = collect_paginated_events(
+        session=None,
+        user_id="123",
+        first_user=first,
+        total_events=4,
+        total_pages=2,
+        request_page_fn=request_page,
+        per_page=2,
+        max_attempts=1,
+        sleep_fn=lambda _seconds: None,
+        fallback_page_sizes=(1,),
+        allow_partial=True,
+        return_metadata=True,
+    )
+
+    assert set(events) == {"1", "2", "3"}
+    assert metadata["complete"] is False
+    assert metadata["expected_event_count"] == 4
+    assert metadata["retrieved_event_count"] == 3
+    assert metadata["missing_event_count"] == 1
+    assert metadata["page_size"] == 2
+    assert len(metadata["pagination_errors"]) == 2

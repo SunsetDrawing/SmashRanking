@@ -196,3 +196,20 @@ Les archives joueur normalisées sont exploitées par `collectors.supermajor_pro
 Le workflow d'index restaure les archives de la branche `data-archives` avant l'export public. Seuls les résumés agrégés sont publiés dans `prototype/data/player-index.json` ; les payloads de matchs bruts restent dans la branche d'archives.
 
 Le collecteur applique désormais la convention `S + Start.gg Player.id` à tous les joueurs présents dans l'index, sans saisie manuelle obligatoire. Il ne traite toujours que les événements disposant d'une correspondance validée dans `config/supermajor_events.json`. Si Supermajor ne reconnaît pas un identifiant dérivé, l'erreur est consignée par événement ; aucun autre identifiant n'est deviné. Un lien `verified` dans le registre permet de définir explicitement une exception. Cette intégration ne modifie ni les données Start.gg brutes ni le moteur de scoring.
+
+
+
+## Archives partielles et consentement
+
+Une collecte Start.gg peut rester incomplète malgré les reprises et les stratégies de pagination alternatives. Le workflow individuel utilise alors `--allow-partial` pour conserver le meilleur ensemble d'événements uniques récupéré, sans le présenter comme complet.
+
+Chaque archive possède un manifeste `archive_manifest_<année>.json` qui indique son état (`complete` ou `partial`), le nombre d'événements historiques annoncés et récupérés, les éventuels événements sans inscription exploitable, la date de collecte et les diagnostics de pagination. Les comptes d'événements annoncés/récupérés portent sur l'historique Start.gg du joueur ; ils ne représentent pas uniquement la saison du classement.
+
+Les règles de publication sont conservatrices :
+
+- Une archive partielle ne remplace jamais une archive complète existante.
+- Une nouvelle collecte complète peut remplacer une archive partielle.
+- Une nouvelle archive partielle ne remplace une archive partielle publiée que si elle contient davantage d'événements uniques.
+- Les archives historiques sans manifeste restent considérées comme complètes pour préserver la compatibilité.
+
+L'API expose cet état. Le calcul d'un Power Ranking est bloqué par défaut si une archive est partielle ; le site demande une confirmation explicite avant de relancer le calcul avec ces données. Le résultat et les exports conservent alors un indicateur de classement partiel. Les fichiers d'archive manquants restent bloquants : le consentement ne contourne pas l'absence complète d'une source.

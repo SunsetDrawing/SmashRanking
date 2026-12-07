@@ -93,3 +93,56 @@ def test_collective_ranking_reports_missing_player_archives(tmp_path, monkeypatc
 
     assert len(error.value.args[0]) == 2
     assert error.value.args[0][0]["tag"] == "SUNSET"
+
+
+
+def test_collective_ranking_marks_partial_archives_and_requires_consent(tmp_path, monkeypatch):
+    paths = {}
+    for tag in ("SUNSET", "Glutonny"):
+        startgg = tmp_path / f"{tag}-startgg.json"
+        supermajor = tmp_path / f"{tag}-supermajor.json"
+        manifest = tmp_path / f"{tag}-manifest.json"
+        startgg.write_text("[]", encoding="utf-8")
+        supermajor.write_text("[]", encoding="utf-8")
+        paths[tag] = SimpleNamespace(
+            event_entrants=startgg,
+            supermajor=supermajor,
+            archive_manifest=manifest,
+        )
+    paths["SUNSET"].archive_manifest.write_text(
+        json.dumps({
+            "status": "partial",
+            "expected_event_count": 498,
+            "retrieved_event_count": 249,
+            "missing_event_count": 249,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "get_player_paths", lambda tag, year: paths[tag])
+    monkeypatch.setattr(
+        module,
+        "build_ranking",
+        lambda **kwargs: [{
+            "event_id": "1",
+            "tournament": "Test",
+            "event": "Singles",
+            "excluded": False,
+            "total_score": 100,
+            "placement_score": 80,
+            "uf_points": 20,
+            "anomalies": [],
+        }],
+    )
+
+    with pytest.raises(ValueError):
+        module.build_power_ranking(["SUNSET", "Glutonny"], 2026)
+
+    result = module.build_power_ranking(
+        ["SUNSET", "Glutonny"],
+        2026,
+        allow_partial_archives=True,
+    )
+
+    assert result["partial"] is True
+    assert result["archive_warnings"][0]["tag"] == "SUNSET"
+    assert result["players"][1]["archive_status"] == "partial"

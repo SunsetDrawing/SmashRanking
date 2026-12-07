@@ -1,3 +1,4 @@
+import json
 import os
 import requests
 from fastapi import FastAPI, HTTPException, Query
@@ -73,7 +74,7 @@ def player_detail(tag: str):
 
 @app.get("/api/players/{tag}/archive-status")
 def player_archive_status(tag: str, year: int = Query(default=2026, ge=2000, le=2100)):
-    """Check whether both ranking input archives are available for a player."""
+    """Report file availability and whether the Start.gg archive is complete."""
     from api.archive_store import sync_player_archives
     from config.paths import get_player_paths
     from config.settings import PROJECT_DIR
@@ -86,10 +87,35 @@ def player_archive_status(tag: str, year: int = Query(default=2026, ge=2000, le=
         raise HTTPException(status_code=503, detail="La vérification des archives est temporairement indisponible.") from error
 
     paths = get_player_paths(tag, year)
-    required = [paths.event_entrants.relative_to(PROJECT_DIR).as_posix(), paths.supermajor.relative_to(PROJECT_DIR).as_posix()]
+    required = [
+        paths.event_entrants.relative_to(PROJECT_DIR).as_posix(),
+        paths.supermajor.relative_to(PROJECT_DIR).as_posix(),
+    ]
     missing_names = set(missing)
     available = [path for path in required if path not in missing_names]
-    return {"tag": tag, "year": year, "ready": not missing, "status": "ready" if not missing else ("partial" if available else "unavailable"), "required_files": required, "available_files": available, "missing_files": missing}
+    manifest = {}
+    if paths.archive_manifest.is_file():
+        try:
+            manifest = json.loads(paths.archive_manifest.read_text(encoding="utf-8"))
+        except Exception as error:
+            raise HTTPException(status_code=503, detail="Le manifeste d'archive est invalide.") from error
+
+    partial = manifest.get("status") == "partial"
+    if missing:
+        status = "partial" if available or partial else "unavailable"
+    else:
+        status = "partial" if partial else "ready"
+    return {
+        "tag": tag,
+        "year": year,
+        "ready": status == "ready",
+        "status": status,
+        "required_files": required,
+        "available_files": available,
+        "missing_files": missing,
+        "archive": manifest or {"status": "complete", "legacy_manifest": True},
+        "partial": partial,
+    }
 
 @app.post("/api/players/{tag}/collect")
 def request_player_collection(tag: str, payload: PlayerCollectionRequest):
@@ -192,6 +218,7 @@ class PowerRankingRequest(BaseModel):
     players: list[str] = Field(min_length=2, max_length=100)
     year: int = Field(ge=2000, le=2100)
     rank_profile: str = "legacy"
+    allow_partial_archives: bool = False
 
 
 @app.post("/api/power-rankings/calculate")
@@ -237,11 +264,37 @@ def calculate_power_ranking(payload: PowerRankingRequest):
             },
         )
 
+    from config.paths import get_player_paths
+    partial_players = []
+    for tag in normalized_players:
+        manifest_path = get_player_paths(tag, payload.year).archive_manifest
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("status") == "partial":
+                partial_players.append({
+                    "tag": tag,
+                    "expected_event_count": manifest.get("expected_event_count"),
+                    "retrieved_event_count": manifest.get("retrieved_event_count"),
+                    "missing_event_count": manifest.get("missing_event_count"),
+                    "missing_entrant_count": manifest.get("missing_entrant_count", 0),
+                })
+
+    if partial_players and not payload.allow_partial_archives:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PARTIAL_ARCHIVES_REQUIRES_CONSENT",
+                "message": "Certaines archives sont incomplètes. Une confirmation explicite est nécessaire pour calculer un classement partiel.",
+                "players": partial_players,
+            },
+        )
+
     try:
         return build_power_ranking(
             normalized_players,
             payload.year,
             payload.rank_profile,
+            allow_partial_archives=payload.allow_partial_archives,
         )
     except FileNotFoundError as error:
         raise HTTPException(

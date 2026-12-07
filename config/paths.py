@@ -20,6 +20,8 @@ class PlayerPaths:
 
     event_entrants: Path
     event_entrants_candidate: Path
+    archive_manifest: Path
+    archive_manifest_candidate: Path
     event_sets: Path
     standings: Path
 
@@ -81,6 +83,8 @@ def get_player_paths(player_tag: str, year: int) -> PlayerPaths:
         event_entrants_candidate=(
             raw / f"event_entrants_{year}.candidate.json"
         ),
+        archive_manifest=raw / f"archive_manifest_{year}.json",
+        archive_manifest_candidate=raw / f"archive_manifest_{year}.candidate.json",
         event_sets=raw / f"event_sets_{year}.json",
         standings=raw / f"standings_{year}.json",
 

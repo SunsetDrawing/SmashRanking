@@ -334,10 +334,36 @@ def promote_player_candidate(player, year=None, confirm=False):
     paths = get_player_paths(player.tag, year)
     paths.create_directories()
 
-    return promote_candidate_to_archive(
+    if paths.archive_manifest_candidate.exists():
+        with paths.archive_manifest_candidate.open("r", encoding="utf-8") as file:
+            manifest = json.load(file)
+        if manifest.get("status") == "partial":
+            print(
+                "Promotion complète ignorée : le candidat est partiel. "
+                "Il sera publié séparément avec son avertissement."
+            )
+            return paths.event_entrants_candidate
+
+    if paths.event_entrants.exists() and paths.archive_manifest.exists():
+        with paths.archive_manifest.open("r", encoding="utf-8") as file:
+            existing_manifest = json.load(file)
+        with paths.archive_manifest_candidate.open("r", encoding="utf-8") as file:
+            candidate_manifest = json.load(file)
+        if existing_manifest.get("status") == "partial" and candidate_manifest.get("status") == "complete":
+            candidate = json.loads(paths.event_entrants_candidate.read_text(encoding="utf-8"))
+            save_json(paths.event_entrants, candidate)
+            save_json(paths.archive_manifest, candidate_manifest)
+            print("Archive partielle remplacée par une collecte complète.")
+            return paths.event_entrants
+
+    promoted = promote_candidate_to_archive(
         paths.event_entrants_candidate,
         paths.event_entrants,
     )
+    if paths.archive_manifest_candidate.exists():
+        manifest = json.loads(paths.archive_manifest_candidate.read_text(encoding="utf-8"))
+        save_json(paths.archive_manifest, manifest)
+    return promoted
 
 
 def collect_paginated_events(
@@ -352,19 +378,15 @@ def collect_paginated_events(
     retry_delay=2,
     sleep_fn=time.sleep,
     fallback_page_sizes=(25, 10),
+    allow_partial=False,
+    return_metadata=False,
 ):
-    """Collect every event, retrying pages and then restarting with smaller pages.
-
-    A smaller page size is a recovery strategy for unstable Start.gg offset
-    pagination. Every strategy starts from page one and must independently
-    produce exactly total_events unique IDs before its result is accepted.
-    """
+    """Collect all pages, optionally retaining the best validated partial result."""
     page_sizes = []
     for size in (per_page, *fallback_page_sizes):
         size = int(size)
         if size > 0 and size not in page_sizes:
             page_sizes.append(size)
-
     if not page_sizes:
         raise ValueError("Au moins une taille de page positive est requise.")
 
@@ -373,17 +395,17 @@ def collect_paginated_events(
         raise RuntimeError(
             "Pagination initiale incohérente : "
             f"{total_pages} pages annoncées pour {total_events} événements "
-            f"avec {per_page} résultats par page "
-            f"(attendu : {expected_initial_pages})."
+            f"avec {per_page} résultats par page (attendu : {expected_initial_pages})."
         )
 
     strategy_errors = []
+    best_events = {}
+    best_page_size = None
 
     for page_size in page_sizes:
         pages = (total_events + page_size - 1) // page_size
         all_events = {}
         duplicate_ids = []
-        failed_page = None
         failure_detail = None
 
         print(
@@ -392,22 +414,17 @@ def collect_paginated_events(
         )
 
         for page in range(1, pages + 1):
-            expected_count = min(
-                page_size,
-                total_events - ((page - 1) * page_size),
-            )
+            expected_count = min(page_size, total_events - ((page - 1) * page_size))
             page_nodes = None
             last_page_info = {}
             nodes = []
 
             for attempt in range(1, max_attempts + 1):
-                if page == 1 and attempt == 1 and page_size == per_page:
-                    user = first_user
-                else:
-                    user = request_page_fn(
-                        session, page, user_id, page_size
-                    )
-
+                user = (
+                    first_user
+                    if page == 1 and attempt == 1 and page_size == per_page
+                    else request_page_fn(session, page, user_id, page_size)
+                )
                 connection = user.get("events") or {}
                 info = connection.get("pageInfo") or {}
                 nodes = connection.get("nodes") or []
@@ -415,21 +432,16 @@ def collect_paginated_events(
 
                 if int(info.get("page", -1)) != page:
                     raise RuntimeError(
-                        f"Page incorrecte : attendue {page}, "
-                        f"reçue {info.get('page')}."
+                        f"Page incorrecte : attendue {page}, reçue {info.get('page')}."
                     )
                 if int(info.get("total", -1)) != total_events:
                     raise RuntimeError(
                         "Le total annoncé par start.gg a changé pendant "
-                        f"la collecte (page {page} : {info.get('total')} "
-                        f"au lieu de {total_events})."
+                        f"la collecte (page {page} : {info.get('total')} au lieu de {total_events})."
                     )
-                if info.get("perPage") is not None and int(
-                    info["perPage"]
-                ) != page_size:
+                if info.get("perPage") is not None and int(info["perPage"]) != page_size:
                     raise RuntimeError(
-                        f"Taille de page incorrecte : demandée {page_size}, "
-                        f"reçue {info.get('perPage')}."
+                        f"Taille de page incorrecte : demandée {page_size}, reçue {info.get('perPage')}."
                     )
 
                 if len(nodes) == expected_count:
@@ -437,110 +449,123 @@ def collect_paginated_events(
                     break
                 if len(nodes) > expected_count:
                     raise RuntimeError(
-                        f"Page {page} surchargée : {len(nodes)} événements "
-                        f"reçus, {expected_count} attendus."
+                        f"Page {page} surchargée : {len(nodes)} événements reçus, "
+                        f"{expected_count} attendus."
                     )
-
                 print(
-                    f"Page {page}/{pages} sous-remplie : "
-                    f"{len(nodes)}/{expected_count} événements "
+                    f"Page {page}/{pages} sous-remplie : {len(nodes)}/{expected_count} "
                     f"(tentative {attempt}/{max_attempts})."
                 )
                 if attempt < max_attempts:
                     sleep_fn(retry_delay * attempt)
 
             if page_nodes is None:
+                # Preserve valid unique nodes from the underfilled page, but never
+                # pretend that later pages were retrieved.
+                for event in nodes:
+                    if isinstance(event, dict) and event.get("id") is not None:
+                        event_id = str(event["id"])
+                        if event_id in all_events:
+                            duplicate_ids.append(event_id)
+                        else:
+                            all_events[event_id] = event
                 returned_ids = [
-                    str(item.get("id"))
-                    for item in nodes
+                    str(item.get("id")) for item in nodes
                     if isinstance(item, dict) and item.get("id") is not None
                 ]
-                failed_page = page
                 failure_detail = (
-                    f"Page {page} toujours incomplète après "
-                    f"{max_attempts} tentatives : {len(nodes)}/"
-                    f"{expected_count} événements. "
-                    f"IDs reçus : {', '.join(returned_ids)}. "
-                    f"PageInfo : {last_page_info}."
+                    f"Page {page} toujours incomplète après {max_attempts} tentatives : "
+                    f"{len(nodes)}/{expected_count} événements. "
+                    f"IDs reçus : {', '.join(returned_ids)}. PageInfo : {last_page_info}."
                 )
                 break
 
             print(
-                f"Page {page}/{pages} | Événements reçus : "
-                f"{len(page_nodes)} | Total annoncé : {total_events}"
+                f"Page {page}/{pages} | Événements reçus : {len(page_nodes)} "
+                f"| Total annoncé : {total_events}"
             )
-
             for event in page_nodes:
+                if not isinstance(event, dict) or event.get("id") is None:
+                    failure_detail = f"Événement sans identifiant sur la page {page}."
+                    break
                 event_id = str(event["id"])
                 if event_id in all_events:
                     duplicate_ids.append(event_id)
                 else:
                     all_events[event_id] = event
-
+            if failure_detail:
+                break
             if page < pages:
                 sleep_fn(0.5)
 
-        if failed_page is None and duplicate_ids:
+        if duplicate_ids:
             failure_detail = (
-                "Doublons détectés entre les pages : "
+                (failure_detail + " " if failure_detail else "")
+                + "Doublons détectés entre les pages : "
                 + ", ".join(sorted(set(duplicate_ids)))
             )
-        elif failed_page is None and len(all_events) != total_events:
+        if failure_detail is None and len(all_events) != total_events:
             failure_detail = (
-                f"Collecte incomplète : {len(all_events)}/"
-                f"{total_events} événements uniques."
+                f"Collecte incomplète : {len(all_events)}/{total_events} événements uniques."
             )
 
         if failure_detail is None:
+            metadata = {
+                "complete": True,
+                "expected_event_count": total_events,
+                "retrieved_event_count": len(all_events),
+                "missing_event_count": 0,
+                "page_size": page_size,
+                "pagination_errors": [],
+            }
             print(
                 f"Pagination validée avec {page_size} résultats par page : "
                 f"{len(all_events)}/{total_events} événements uniques."
             )
-            return all_events
+            return (all_events, metadata) if return_metadata else all_events
 
-        strategy_errors.append(
-            f"{page_size}/page : {failure_detail}"
-        )
+        strategy_errors.append(f"{page_size}/page : {failure_detail}")
+        if len(all_events) > len(best_events):
+            best_events = dict(all_events)
+            best_page_size = page_size
         print(
             f"Échec avec {page_size} résultats par page. "
             "La collecte complète sera recommencée avec une page plus petite."
         )
 
+    if allow_partial and best_events:
+        metadata = {
+            "complete": False,
+            "expected_event_count": total_events,
+            "retrieved_event_count": len(best_events),
+            "missing_event_count": max(0, total_events - len(best_events)),
+            "page_size": best_page_size,
+            "pagination_errors": strategy_errors,
+        }
+        print(
+            "Archive partielle conservée : "
+            f"{len(best_events)}/{total_events} événements uniques."
+        )
+        return (best_events, metadata) if return_metadata else best_events
+
     raise RuntimeError(
         "Toutes les stratégies de pagination Start.gg ont échoué. "
-        "Aucune archive ne sera promue. Détails : "
-        + " | ".join(strategy_errors)
+        "Aucune archive ne sera promue. Détails : " + " | ".join(strategy_errors)
     )
 
-
-def collect_event_entrants(player, year=None, reference_file=None):
-    """
-    Collecte les événements d'un joueur pour une année donnée.
-
-    reference_file est facultatif :
-    lorsqu'il est fourni, le candidat est comparé strictement
-    à cette archive. L'archive de référence n'est jamais modifiée.
-    """
-
+def collect_event_entrants(player, year=None, reference_file=None, allow_partial=False):
+    """Collect a player's event registrations and write an auditable manifest."""
     if not isinstance(player, Player):
         raise TypeError("Un objet Player est attendu.")
-
     if not STARTGG_TOKEN:
-        raise RuntimeError(
-            "STARTGG_TOKEN absent de la configuration."
-        )
-
+        raise RuntimeError("STARTGG_TOKEN absent de la configuration.")
     if year is None:
         year = RANKING_YEAR
 
-    # Résolution et validation de l'identité.
     identity = resolve_player_identity(player)
     user_id = identity["startgg_user_id"]
-
-    # Construction des chemins propres au joueur.
     paths = get_player_paths(player.tag, year)
     paths.create_directories()
-
     candidate_file = paths.event_entrants_candidate
 
     print("=" * 60)
@@ -555,65 +580,49 @@ def collect_event_entrants(player, year=None, reference_file=None):
         "Authorization": f"Bearer {STARTGG_TOKEN}",
         "Content-Type": "application/json",
     })
-
     try:
         first_user = request_page(session, 1, user_id)
-
-        first_connection = first_user["events"]
-        first_info = first_connection["pageInfo"]
-
-        total_events = first_info["total"]
-        total_pages = first_info["totalPages"]
-
+        first_info = (first_user.get("events") or {}).get("pageInfo") or {}
+        expected_total = int(first_info.get("total", 0))
+        total_pages = int(first_info.get("totalPages", 0))
         if total_pages < 1:
             raise RuntimeError("Pagination invalide.")
-
-        print("Événements annoncés :", total_events)
+        print("Événements annoncés :", expected_total)
         print("Pages annoncées :", total_pages)
 
-        expected_total = int(total_events)
-        total_pages = int(total_pages)
-
-        all_events = collect_paginated_events(
-            session=session,
-            user_id=user_id,
-            first_user=first_user,
-            total_events=expected_total,
-            total_pages=total_pages,
-        )
-
+        if allow_partial:
+            all_events, pagination = collect_paginated_events(
+                session=session, user_id=user_id, first_user=first_user,
+                total_events=expected_total, total_pages=total_pages,
+                allow_partial=True, return_metadata=True,
+            )
+        else:
+            all_events = collect_paginated_events(
+                session=session, user_id=user_id, first_user=first_user,
+                total_events=expected_total, total_pages=total_pages,
+            )
+            pagination = {
+                "complete": True,
+                "expected_event_count": expected_total,
+                "retrieved_event_count": len(all_events),
+                "missing_event_count": 0,
+                "page_size": PER_PAGE,
+                "pagination_errors": [],
+            }
     finally:
         session.close()
 
-    if len(all_events) != expected_total:
-        raise RuntimeError(
-            f"Collecte incomplète : "
-            f"{len(all_events)}/{expected_total}."
-        )
-
     results = []
     missing_entrants = []
-
     for event_id, event in all_events.items():
         game = event.get("videogame") or {}
-
         if str(game.get("id")) != str(VIDEOGAME_ID):
-            raise RuntimeError(
-                f"Jeu inattendu pour l'événement {event_id}."
-            )
-
+            raise RuntimeError(f"Jeu inattendu pour l'événement {event_id}.")
         tournament = event.get("tournament") or {}
-
-        timestamp = (
-            tournament.get("startAt")
-            or event.get("startAt")
-        )
-
+        timestamp = tournament.get("startAt") or event.get("startAt")
         if get_year(timestamp) != year:
             continue
-
         entrant = event.get("userEntrant")
-
         if not entrant:
             missing_entrants.append({
                 "eventId": event_id,
@@ -621,9 +630,7 @@ def collect_event_entrants(player, year=None, reference_file=None):
                 "event": event.get("name"),
             })
             continue
-
         standing = entrant.get("standing") or {}
-
         results.append({
             "eventId": event_id,
             "tournament": tournament.get("name"),
@@ -641,60 +648,56 @@ def collect_event_entrants(player, year=None, reference_file=None):
             "videogame": game.get("name"),
         })
 
-    if missing_entrants:
-        print("\nINSCRIPTIONS MANQUANTES :")
-
-        for item in missing_entrants:
-            print(
-                f"- {item['tournament']} / {item['event']}"
-            )
-
+    if missing_entrants and not allow_partial:
         raise RuntimeError(
-            "Collecte interrompue : certaines inscriptions "
-            "sont introuvables. Aucun candidat généré."
+            "Collecte interrompue : certaines inscriptions sont introuvables. "
+            "Aucun candidat généré."
         )
-
     if not results:
-        raise RuntimeError(
-            "Aucun événement trouvé pour l'année cible."
-        )
+        raise RuntimeError("Aucun événement exploitable trouvé pour l'année cible.")
 
-    results.sort(
-        key=lambda item: item["eventId"],
-        reverse=True,
+    results.sort(key=lambda item: item["eventId"], reverse=True)
+    complete = pagination["complete"] and not missing_entrants
+    if not complete and not allow_partial:
+        raise RuntimeError("Collecte incomplète. Aucun candidat généré.")
+
+    manifest = {
+        "schema_version": 1,
+        "tag": player.tag,
+        "year": year,
+        "source": "start.gg",
+        "inventory_scope": "all_startgg_user_events",
+        "status": "complete" if complete else "partial",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
+        "expected_event_count": pagination["expected_event_count"],
+        "retrieved_event_count": pagination["retrieved_event_count"],
+        "missing_event_count": pagination["missing_event_count"],
+        "events_for_year_retrieved": len(results),
+        "missing_entrant_count": len(missing_entrants),
+        "missing_entrants": missing_entrants,
+        "page_size": pagination["page_size"],
+        "pagination_errors": pagination["pagination_errors"],
+    }
+
+    save_json(candidate_file, results)
+    save_json(paths.archive_manifest_candidate, manifest)
+    print(
+        f"Archive {manifest['status']} : "
+        f"{manifest['retrieved_event_count']}/{manifest['expected_event_count']} "
+        "événements récupérés."
     )
 
-    # Le candidat est sauvegardé avant toute comparaison.
-    save_json(candidate_file, results)
-
-    print("\n" + "=" * 60)
-    print("COLLECTE TERMINÉE")
-    print("=" * 60)
-    print("Joueur :", player.tag)
-    print("Événements examinés :", len(all_events))
-    print(f"Événements de {year} :", len(results))
-    print("Inscriptions manquantes :", len(missing_entrants))
-    print("Fichier candidat :", candidate_file)
-
     if reference_file is not None:
+        if not complete:
+            raise RuntimeError("Une archive partielle ne peut pas être comparée ni promue.")
         reference = load_existing_reference(reference_file)
-
-        # La promotion est autorisée uniquement après comparaison stricte.
         compare_reference(results, reference)
-
-        promote_candidate_to_archive(
-            candidate_file,
-            paths.event_entrants,
-        )
+        promote_candidate_to_archive(candidate_file, paths.event_entrants)
+        save_json(paths.archive_manifest, manifest)
     else:
-        print(
-            "\nAucune archive de référence fournie. "
-            "Le candidat est conservé pour vérification."
-        )
-        print("Aucune archive individuelle n'a été créée.")
+        print("Candidat conservé pour validation/promotion ultérieure.")
 
     return results
-
 
 def main():
     """Collect event registrations for a configured player profile.
@@ -711,6 +714,7 @@ def main():
     parser.add_argument("--startgg-user-id", type=int, help="Verified public Start.gg user ID.")
     parser.add_argument("--startgg-player-id", type=int, help="Verified public Start.gg player ID.")
     parser.add_argument("--promote", action="store_true", help="Promote the validated candidate.")
+    parser.add_argument("--allow-partial", action="store_true", help="Keep a clearly marked partial candidate if all pagination strategies fail.")
     args = parser.parse_args()
 
     if args.startgg_user_id or args.startgg_player_id:
@@ -733,6 +737,7 @@ def main():
         player=player,
         year=args.year,
         reference_file=None,
+        allow_partial=args.allow_partial,
     )
 
     if args.promote:
