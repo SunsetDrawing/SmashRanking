@@ -130,7 +130,7 @@ def request_player_collection(tag: str, payload: PlayerCollectionRequest):
         runs_response.raise_for_status()
         active_runs = [
             run for run in runs_response.json().get("workflow_runs", [])
-            if run.get("name") == run_name and run.get("status") in {"queued", "in_progress"}
+            if run.get("display_title") == run_name and run.get("status") in {"queued", "in_progress"}
         ]
         if active_runs:
             return {"accepted": True, "tag": matches[0]["tag"], "year": payload.year, "status": "already_running"}
