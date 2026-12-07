@@ -166,7 +166,12 @@ def write_reports(rows: list[dict[str, Any]], output_dir: str | Path) -> tuple[P
         "players": rows,
     }
     json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    fields = list(rows[0]) if rows else [
+    # Some rows include comparison fields for players already present in the
+    # curated registry. Build the CSV schema from every row so those optional
+    # fields do not make the entire report fail at write time.
+    fields = list(dict.fromkeys(
+        field for row in rows for field in row
+    )) if rows else [
         "startgg_player_id", "tag", "prefix", "candidate_supermajor_player_id",
         "mapped_events_available", "verification_event_id", "verification_event",
         "verification_tournament", "status", "details",
@@ -198,6 +203,10 @@ def run(
     finally:
         db.close()
 
+    # Only players with at least one known Supermajor event can be tested.
+    # Filtering before applying the cap avoids spending time iterating over
+    # thousands of players who cannot produce a meaningful API request.
+    targets = [target for target in targets if target["event"] is not None]
     if max_players is not None:
         if max_players < 1:
             raise ValueError("max_players must be at least 1.")
