@@ -1,8 +1,9 @@
 """Collect Supermajor match records for Start.gg-indexed players.
 
-Only explicitly verified identity links are queried. Raw Supermajor match payloads
-are preserved so character/game-level fields are not discarded by early parsing.
-This collector does not calculate or modify ranking scores.
+Supermajor IDs are derived from Start.gg Player.id by default. Curator-verified
+registry entries may override the convention for exceptional identities. Raw
+Supermajor match payloads are preserved so character/game-level fields are not
+discarded by early parsing. This collector does not calculate or modify scores.
 """
 from __future__ import annotations
 
