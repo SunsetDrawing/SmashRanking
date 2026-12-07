@@ -44,7 +44,7 @@ async function refreshArchiveStatuses(){
       if(!response.ok)throw new Error(payload.detail||"Vérification indisponible");
       if(!node.isConnected)return;
       const collectButton=document.querySelector('[data-collect="'+players.findIndex(p=>p.tag===tag)+'"]');
-      if(payload.partial){node.className="archive-status partial";const a=payload.archive||{};node.textContent="⚠ Archive partielle · "+(a.retrieved_event_count??"?")+"/"+(a.expected_event_count??"?")+" événements récupérés";node.title="Cette archive peut produire un classement incomplet.";if(collectButton){collectButton.disabled=false;collectButton.textContent="Réessayer la collecte";}}
+      if(payload.partial){node.className="archive-status partial";const a=payload.archive||{};node.textContent="⚠ Archive partielle · "+(a.retrieved_event_count??"?")+"/"+(a.expected_event_count??"?")+" événements historiques récupérés";node.title="Cette archive peut produire un classement incomplet.";if(collectButton){collectButton.disabled=false;collectButton.textContent="Réessayer la collecte";}}
       else if(payload.ready){node.className="archive-status ready";node.textContent="✓ Archives complètes · "+payload.year;if(collectButton){collectButton.disabled=true;collectButton.textContent="Archives déjà complètes";}}
       else{node.className="archive-status "+(payload.status==="partial"?"partial":"unavailable");node.textContent="⚠ Archives indisponibles · "+payload.missing_files.length+" fichier(s) manquant(s)";node.title=payload.missing_files.join("\n");if(collectButton&&collectButton.textContent==="Archives déjà complètes"){collectButton.disabled=false;collectButton.textContent="Rechercher les archives";}}
     }catch{if(!node.isConnected)return;node.className="archive-status error";node.textContent="? Disponibilité impossible à vérifier";}
@@ -52,7 +52,7 @@ async function refreshArchiveStatuses(){
 }
 
 function renderResults(result){
-  const warning=result.partial?'<div class="notice"><b>Classement partiel</b>Au moins une archive incomplète a été utilisée. Les scores et positions peuvent évoluer lorsque les données manquantes seront récupérées.</div>':'';
+  const warning=result.partial?'<div class="notice"><b>Classement partiel</b>Au moins un historique Start.gg est incomplet. Des résultats de la saison peuvent manquer ; les scores et positions pourront évoluer après une collecte complète.</div>':'';
   const rows=result.players.map(p=>'<tr><td>'+p.position+'</td><td><b>'+esc(p.tag)+'</b>'+(p.archive_status==="partial"?' <span style="color:#95651f;font-size:10px">PARTIEL</span>':'')+'</td><td>'+Number(p.total_score).toFixed(2)+'</td><td>'+Number(p.placement_points).toFixed(2)+'</td><td>'+Number(p.uf_points).toFixed(2)+'</td><td>'+p.events_scored+'/'+p.events_total+'</td></tr>').join('');
   $("results").innerHTML=warning+'<div style="overflow-x:auto;margin-top:16px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>Pos.</th><th>Joueur</th><th>Total</th><th>Placement</th><th>UF</th><th>Événements</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
@@ -64,8 +64,8 @@ async function calculateRanking(){
     let response=await request(false);
     let payload=await response.json();
     if(!response.ok&&payload.detail&&payload.detail.code==="PARTIAL_ARCHIVES_REQUIRES_CONSENT"){
-      const lines=(payload.detail.players||[]).map(p=>p.tag+" : "+p.retrieved_event_count+"/"+p.expected_event_count+" événements récupérés ("+p.missing_event_count+" manquants)");
-      const message="Attention : certaines archives sont incomplètes.\n\n"+lines.join("\n")+"\n\nLe classement obtenu pourra être faussé. Voulez-vous tout de même utiliser ces archives partielles ?";
+      const lines=(payload.detail.players||[]).map(p=>p.tag+" : "+p.retrieved_event_count+"/"+p.expected_event_count+" événements récupérés ("+p.missing_event_count+" manquants dans l’historique)");
+      const message="Attention : certaines archives sont incomplètes.\n\n"+lines.join("\n")+"\n\nDes événements de la saison sélectionnée peuvent manquer et fausser le classement. Voulez-vous tout de même utiliser ces archives partielles ?";
       if(!window.confirm(message))throw new Error("Calcul annulé : les archives partielles n'ont pas été utilisées.");
       response=await request(true);
       payload=await response.json();
