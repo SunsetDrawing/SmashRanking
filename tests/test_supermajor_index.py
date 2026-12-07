@@ -143,6 +143,36 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
     assert by_id["2168458"]["supermajor_player_id"] == "S2168458"
     assert by_id["999"]["supermajor_player_id"] == "S999"
 
+    archive = tmp_path / "players" / "SUNSET" / "raw" / "supermajor_2026.json"
+    archive.parent.mkdir(parents=True)
+    archive.write_text(json.dumps([{
+        "startgg_event_id": "101",
+        "player": {
+            "player_id": "S2168458",
+            "characters": ["A1339"],
+            "match_wins": 1,
+            "match_losses": 0,
+        },
+        "matches": [{
+            "p1_info": {"player_id": "S2168458", "characters": ["A1339"]},
+            "p2_info": {"player_id": "S999", "characters": ["A1453"]},
+        }],
+    }]), encoding="utf-8")
+
+    export_index(
+        db_path,
+        output,
+        profiles_file=tmp_path / "missing-players.json",
+        supermajor_links_file=links,
+        archives_dir=tmp_path / "players",
+        year=2026,
+    )
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    sunset = next(item for item in payload["players"] if item["startgg_player_id"] == "2168458")
+    assert sunset["supermajor_stats"]["events_collected"] == 1
+    assert sunset["supermajor_stats"]["matches_collected"] == 1
+    assert sunset["supermajor_stats"]["characters"][0]["name"] == "Young Link"
+
 
 def test_find_player_events_filters_to_requested_utc_year():
     db = sqlite3.connect(":memory:")
