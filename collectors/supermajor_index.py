@@ -23,6 +23,7 @@ from collectors.supermajor import (
     load_event_mapping,
     validate_environment,
 )
+from config.players import resolve_supermajor_player_id
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DB = PROJECT_DIR / "data" / "index" / "smashranking_players.sqlite3"
@@ -248,12 +249,22 @@ def run(
     db = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     try:
+        indexed_ids = [
+            str(row["player_id"])
+            for row in db.execute(
+                "SELECT player_id FROM players ORDER BY player_id"
+            ).fetchall()
+        ]
+        # Every indexed Start.gg player gets the conventional S{Player.id}
+        # identity. Curator-verified registry entries remain explicit overrides
+        # for the rare case where a player's Supermajor ID differs.
         selected = {
-            key: value for key, value in links.items()
+            key: links.get(key, resolve_supermajor_player_id(key))
+            for key in indexed_ids
             if player_id is None or key == str(player_id)
         }
         if player_id is not None and not selected:
-            raise ValueError(f"No verified Supermajor link for Start.gg player {player_id}.")
+            raise ValueError(f"Start.gg player {player_id} is not present in the player index.")
 
         plan = {}
         for key in selected:
