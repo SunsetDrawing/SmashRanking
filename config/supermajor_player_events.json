@@ -88,6 +88,15 @@
         "event": "Smash Bros. Ultimate - Singles",
         "notes": "Start.gg 2026 archive and MkLeo's Supermajor 2026 player profile; 1st/1071."
       }
+    ],
+    "2826131": [
+      {
+        "startgg_event_id": "1540274",
+        "tournament": "Bett-Em-All #2 - MJC Bettembourg",
+        "event": "Super Smash Bros Singles",
+        "year": 2026,
+        "notes": "Confirmed in Monotako's Start.gg 2026 event archive; Start.gg event 1540274 is explicitly mapped to Supermajor event S1540274."
+      }
     ]
   }
 }
