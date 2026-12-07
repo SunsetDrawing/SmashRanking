@@ -123,7 +123,7 @@ def find_player_events(
     event_mapping: dict[str, str],
     curated_events: list[dict[str, Any]] | None = None,
     year: int | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     rows = db.execute("""
         SELECT DISTINCT e.event_id, e.name AS event_name,
                t.name AS tournament_name, t.start_at AS tournament_start_at
