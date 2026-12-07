@@ -5,7 +5,6 @@
       "startgg_profile_url": "https://www.start.gg/user/aaba517a",
       "startgg_user_id": 1409462,
       "startgg_player_id": 2168458,
-      "supermajor_player_id": "S2168458",
       "enabled": true,
       "prefix": "LETZ",
       "main_character": "Young Link",
@@ -16,7 +15,6 @@
       "startgg_profile_url": "https://www.start.gg/user/7611d833",
       "startgg_user_id": 2613,
       "startgg_player_id": 6122,
-      "supermajor_player_id": "S6122",
       "enabled": true,
       "prefix": "Solary"
     },
@@ -24,7 +22,6 @@
       "tag": "MkLeo",
       "startgg_profile_url": "https://www.start.gg/user/3f297e74",
       "startgg_player_id": 222927,
-      "supermajor_player_id": "S222927",
       "enabled": true,
       "prefix": "LG"
     }
