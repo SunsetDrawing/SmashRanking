@@ -7,6 +7,8 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config.players import resolve_supermajor_player_id
+
 
 def load_verified_supermajor_links(path: str | Path) -> dict[str, str]:
     source = Path(path)
@@ -113,8 +115,13 @@ def export_index(
                 if profile.get(field):
                     entry[field] = profile[field]
 
-    # Only curator-verified Supermajor identities are published. Candidates
-    # and rejected links never leak into the public search index.
+    # Publish the conventional Supermajor identity for every indexed player.
+    # Curator-verified links override it only for exceptional identity mappings;
+    # candidate and rejected records are never exposed.
+    for entry in players:
+        entry["supermajor_player_id"] = resolve_supermajor_player_id(
+            entry["startgg_player_id"]
+        )
     for startgg_id, supermajor_id in load_verified_supermajor_links(supermajor_links_file).items():
         entry = by_player_id.get(startgg_id)
         if entry is not None:
