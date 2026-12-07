@@ -28,6 +28,21 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
+      - name: Restore the latest public player index
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/data-archives >/dev/null 2>&1; then
+            git fetch --no-tags origin data-archives
+            if git cat-file -e FETCH_HEAD:site/player-index.json 2>/dev/null; then
+              git show FETCH_HEAD:site/player-index.json > prototype/data/player-index.json
+              echo "Restored the durable public player index from data-archives."
+            else
+              echo "No durable player index yet; keeping the repository copy."
+            fi
+          else
+            echo "No data-archives branch found; keeping the repository copy."
+          fi
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
