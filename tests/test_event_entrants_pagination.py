@@ -65,7 +65,7 @@ def test_fails_with_page_diagnostic_after_retry_limit():
 def test_rejects_duplicate_event_ids_across_pages():
     first = make_user(1, 3, [{"id": "1"}, {"id": "2"}])
 
-    def request_page(_session, page, _user_id):
+    def request_page(_session, page, _user_id, _per_page=50):
         assert page == 2
         return make_user(2, 3, [{"id": "2"}])
 
