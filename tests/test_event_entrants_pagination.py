@@ -12,6 +12,40 @@ def make_user(page, total, nodes):
     }
 
 
+def test_continues_after_short_page_and_accepts_shifted_final_page():
+    first = make_user(1, 5, [{"id": "1"}, {"id": "2"}])
+
+    def request_page(_session, page, _user_id, per_page):
+        assert per_page == 2
+        if page == 2:
+            return make_user(2, 5, [{"id": "3"}])
+        if page == 3:
+            # The final page can contain one extra item when the API's
+            # offset sequence shifts after an underfilled earlier page.
+            return make_user(3, 5, [{"id": "4"}, {"id": "5"}])
+        raise AssertionError(f"Unexpected page: {page}")
+
+    events, metadata = collect_paginated_events(
+        session=None,
+        user_id="123",
+        first_user=first,
+        total_events=5,
+        total_pages=3,
+        request_page_fn=request_page,
+        per_page=2,
+        max_attempts=1,
+        sleep_fn=lambda _seconds: None,
+        fallback_page_sizes=(),
+        allow_partial=True,
+        return_metadata=True,
+    )
+
+    assert set(events) == {"1", "2", "3", "4", "5"}
+    assert metadata["complete"] is True
+    assert metadata["retrieved_event_count"] == 5
+    assert metadata["missing_event_count"] == 0
+
+
 def test_retries_underfilled_page_and_completes_collection():
     first = make_user(1, 3, [{"id": "1"}])
     responses = {
