@@ -282,6 +282,18 @@ def build_ranking(
         # Keep it in the audit output, but do not score or rank it.
         event_pending = not event_is_final
 
+        # Start.gg remains authoritative when it provides a placement.
+        # Supermajor is a field-level fallback only for known, matched events.
+        if placement is not None:
+            placement_used = placement
+            placement_source = "startgg_only"
+        elif supermajor_placement is not None:
+            placement_used = supermajor_placement
+            placement_source = "supermajor_only"
+        else:
+            placement_used = None
+            placement_source = "missing"
+
         # ----------------------------------------------------
         # NOMBRE DE PARTICIPANTS RETENU POUR LE CALCUL
         # ----------------------------------------------------
@@ -338,8 +350,8 @@ def build_ranking(
         # POINTS DE PLACEMENT
         # ----------------------------------------------------
 
-        if participants is not None and placement is not None:
-            base_placement = participants - placement
+        if participants is not None and placement_used is not None:
+            base_placement = participants - placement_used
         else:
             base_placement = None
 
@@ -400,8 +412,8 @@ def build_ranking(
 
         if (
             participants is not None
-            and placement is not None
-            and placement > participants
+            and placement_used is not None
+            and placement_used > participants
         ):
             anomalies.append(
                 "PLACEMENT_SUPERIEUR_AUX_PARTICIPANTS"
@@ -442,6 +454,8 @@ def build_ranking(
 
             "placement_startgg": placement,
             "placement_supermajor": supermajor_placement,
+            "placement_used": placement_used,
+            "placement_source": placement_source,
 
             "base_placement_points": base_placement,
 
@@ -548,7 +562,7 @@ def build_ranking(
             f"{result['tournament']} — {result['event']}\n"
 
             f"    Placement : "
-            f"{result['placement_startgg']} / "
+            f"{result['placement_used']} / "
             f"{result['participants_used']} "
             f"(Start.gg: {result['participants_startgg']}, "
             f"Supermajor: {result['participants_supermajor']})\n"
