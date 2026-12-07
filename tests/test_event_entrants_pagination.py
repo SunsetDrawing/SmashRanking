@@ -20,7 +20,7 @@ def test_retries_underfilled_page_and_completes_collection():
     }
     calls = []
 
-    def request_page(_session, page, _user_id):
+    def request_page(_session, page, _user_id, _per_page=50):
         calls.append(page)
         return responses[page].pop(0)
 
@@ -58,6 +58,7 @@ def test_fails_with_page_diagnostic_after_retry_limit():
             per_page=2,
             max_attempts=2,
             sleep_fn=lambda _seconds: None,
+            fallback_page_sizes=(),
         )
 
 
@@ -80,3 +81,56 @@ def test_rejects_duplicate_event_ids_across_pages():
             max_attempts=1,
             sleep_fn=lambda _seconds: None,
         )
+
+def test_restarts_full_collection_with_smaller_page_size_after_underfilled_page():
+    first = make_user(1, 4, [{"id": "1"}, {"id": "2"}])
+    calls = []
+
+    def request_page(_session, page, _user_id, per_page):
+        calls.append((per_page, page))
+        if per_page == 2:
+            if page == 2:
+                return make_user(2, 4, [{"id": "3"}])
+            return make_user(page, 4, [])
+        if per_page == 1:
+            return make_user(page, 4, [{"id": str(page)}])
+        raise AssertionError(f"Unexpected page size: {per_page}")
+
+    result = collect_paginated_events(
+        session=None,
+        user_id="123",
+        first_user=first,
+        total_events=4,
+        total_pages=2,
+        request_page_fn=request_page,
+        per_page=2,
+        max_attempts=1,
+        sleep_fn=lambda _seconds: None,
+        fallback_page_sizes=(1,),
+    )
+
+    assert set(result) == {"1", "2", "3", "4"}
+    assert calls == [(2, 2), (1, 1), (1, 2), (1, 3), (1, 4)]
+
+
+def test_rejects_page_info_with_unexpected_page_size():
+    first = {
+        "events": {
+            "pageInfo": {"page": 1, "total": 2, "perPage": 99},
+            "nodes": [{"id": "1"}, {"id": "2"}],
+        }
+    }
+
+    with pytest.raises(RuntimeError, match="Taille de page incorrecte"):
+        collect_paginated_events(
+            session=None,
+            user_id="123",
+            first_user=first,
+            total_events=2,
+            total_pages=1,
+            per_page=2,
+            max_attempts=1,
+            fallback_page_sizes=(),
+            sleep_fn=lambda _seconds: None,
+        )
+
