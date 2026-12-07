@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -80,8 +80,11 @@ def summarize_player_events(
             raise ValueError(f"Duplicate Supermajor event in player archive: {event_id}.")
         seen_events.add(event_id)
 
-        match_wins += _integer(player.get("match_wins"))
-        match_losses += _integer(player.get("match_losses"))
+        reported_wins = _integer(player.get("match_wins"))
+        reported_losses = _integer(player.get("match_losses"))
+        event_wins = 0
+        event_losses = 0
+        event_player_matches = 0
 
         event_characters = _character_ids(player.get("characters"))
         for field in ("main_character_id", "backup_main_character_id", "secondary_character_id"):
@@ -92,7 +95,6 @@ def summarize_player_events(
         matches = event_record.get("matches") or []
         if not isinstance(matches, list):
             raise ValueError(f"Supermajor event {event_id} has an invalid matches list.")
-        matches_collected += len(matches)
 
         for match in matches:
             if not isinstance(match, dict):
@@ -103,6 +105,28 @@ def summarize_player_events(
                 if isinstance(candidate, dict) and str(candidate.get("player_id", "")).strip() == player_id:
                     player_info = candidate
                     break
+
+            winner_id = str(match.get("winner_player_id") or "").strip()
+            loser_id = str(match.get("loser_player_id") or "").strip()
+            is_player_match = (
+                winner_id == player_id
+                or loser_id == player_id
+                or player_info is not None
+            )
+            if not is_player_match:
+                continue
+
+            event_player_matches += 1
+            if winner_id == player_id:
+                event_wins += 1
+            elif loser_id == player_id:
+                event_losses += 1
+            elif player_info is not None and player_info.get("is_winner") is not None:
+                if player_info["is_winner"]:
+                    event_wins += 1
+                else:
+                    event_losses += 1
+
             if player_info is None:
                 continue
             used = _character_ids(player_info.get("characters"))
@@ -114,6 +138,20 @@ def summarize_player_events(
             for character_id in used:
                 set_character_counts[character_id] += 1
                 event_characters.add(character_id)
+
+        if event_player_matches:
+            matches_collected += event_player_matches
+        else:
+            # Some Supermajor event payloads contain player totals but no
+            # player-specific match rows (for example, incomplete/live events).
+            matches_collected += reported_wins + reported_losses
+
+        if event_wins + event_losses:
+            match_wins += event_wins
+            match_losses += event_losses
+        else:
+            match_wins += reported_wins
+            match_losses += reported_losses
 
         for character_id in event_characters:
             event_character_counts[character_id] += 1
