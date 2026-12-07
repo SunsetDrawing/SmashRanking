@@ -182,3 +182,107 @@ def test_player_collection_dispatches_verified_public_identity(monkeypatch):
     assert response.json()["accepted"] is True
     assert calls[0]["json"]["inputs"]["player_tag"] == "SUNSET"
     assert calls[0]["json"]["inputs"]["startgg_player_id"] == "2168458"
+
+
+
+def test_player_archive_status_exposes_partial_manifest(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import config.paths
+    import config.settings
+    import api.archive_store
+
+    raw = tmp_path / "data" / "players" / "SUNSET" / "raw"
+    raw.mkdir(parents=True)
+    manifest_path = raw / "archive_manifest_2026.json"
+    manifest_path.write_text(
+        '{"status":"partial","expected_event_count":498,"retrieved_event_count":249,"missing_event_count":249}',
+        encoding="utf-8",
+    )
+    paths = SimpleNamespace(
+        event_entrants=raw / "event_entrants_2026.json",
+        supermajor=raw / "supermajor_2026.json",
+        archive_manifest=manifest_path,
+    )
+    monkeypatch.setattr(config.paths, "get_player_paths", lambda tag, year: paths)
+    monkeypatch.setattr(config.settings, "PROJECT_DIR", tmp_path)
+    monkeypatch.setattr(api.archive_store, "sync_player_archives", lambda tag, year: [])
+
+    response = client.get("/api/players/SUNSET/archive-status", params={"year": 2026})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ready"] is False
+    assert payload["status"] == "partial"
+    assert payload["partial"] is True
+    assert payload["archive"]["expected_event_count"] == 498
+
+
+def test_power_ranking_requires_consent_for_partial_archives(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import config.paths
+    import api.archive_store
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    manifest = raw / "archive_manifest_2026.json"
+    manifest.write_text(
+        '{"status":"partial","expected_event_count":498,"retrieved_event_count":249,"missing_event_count":249}',
+        encoding="utf-8",
+    )
+    paths = SimpleNamespace(
+        event_entrants=raw / "event_entrants_2026.json",
+        supermajor=raw / "supermajor_2026.json",
+        archive_manifest=manifest,
+    )
+    monkeypatch.setattr(config.paths, "get_player_paths", lambda tag, year: paths)
+    monkeypatch.setattr(api.archive_store, "sync_player_archives", lambda tag, year: [])
+
+    response = client.post(
+        "/api/power-rankings/calculate",
+        json={"players": ["SUNSET", "Glutonny"], "year": 2026, "rank_profile": "legacy"},
+    )
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "PARTIAL_ARCHIVES_REQUIRES_CONSENT"
+    assert detail["players"][0]["missing_event_count"] == 249
+
+
+def test_power_ranking_can_use_partial_archives_after_consent(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import config.paths
+    import api.archive_store
+    import ranking.build_power_ranking as builder
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    manifest = raw / "archive_manifest_2026.json"
+    manifest.write_text(
+        '{"status":"partial","expected_event_count":498,"retrieved_event_count":249,"missing_event_count":249}',
+        encoding="utf-8",
+    )
+    paths = SimpleNamespace(
+        event_entrants=raw / "event_entrants_2026.json",
+        supermajor=raw / "supermajor_2026.json",
+        archive_manifest=manifest,
+    )
+    monkeypatch.setattr(config.paths, "get_player_paths", lambda tag, year: paths)
+    monkeypatch.setattr(api.archive_store, "sync_player_archives", lambda tag, year: [])
+    monkeypatch.setattr(
+        builder,
+        "build_power_ranking",
+        lambda *args, **kwargs: {"partial": True, "players_count": 2},
+    )
+
+    response = client.post(
+        "/api/power-rankings/calculate",
+        json={
+            "players": ["SUNSET", "Glutonny"],
+            "year": 2026,
+            "rank_profile": "legacy",
+            "allow_partial_archives": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["partial"] is True
