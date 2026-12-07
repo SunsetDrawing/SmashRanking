@@ -158,17 +158,18 @@ Les décisions sont stockées dans le navigateur courant via `localStorage`. Ell
 
 
 
-## Collecte géographique prioritaire : France
+## Collecte géographique par pays
 
-Le collecteur peut limiter la découverte des tournois au pays indiqué par Start.gg, sans changer l'identité des joueurs ni le moteur de scoring. Le filtre utilise le champ officiel `countryCode` du filtre de tournois Start.gg (code ISO à deux lettres). Exemple pour la France :
+Le collecteur peut limiter la découverte des tournois au pays indiqué par Start.gg, sans changer l'identité des joueurs ni le moteur de scoring. Le filtre utilise le champ officiel `countryCode` du filtre de tournois Start.gg (code ISO à deux lettres). Exemples pour la France et la Belgique :
 
 ```bash
 python -m collectors.player_index --country-code FR --max-tournaments 500
+python -m collectors.player_index --country-code BE --max-tournaments 500
 ```
 
 Le pays stocké décrit **le tournoi**, pas la nationalité des participants. Les joueurs restent dédupliqués par leur `Player.id` Start.gg : un même joueur rencontré dans un tournoi français et un tournoi étranger reste une seule identité. Le mode global reste disponible sans `--country-code`.
 
-Dans GitHub Actions, le workflow manuel **Start.gg player index pilot** propose désormais le périmètre `global` ou `france`. Les deux modes alimentent la même base SQLite persistante ; lancer la collecte France enrichit donc l'index existant au lieu de remplacer l'index international. La limite `max_tournaments` reste un plafond de découverte, pas une promesse d'exhaustivité. Les tournois non publiés sur Start.gg ou dont le pays est absent/inexact ne seront pas couverts par le filtre.
+Dans GitHub Actions, le workflow manuel **Start.gg player index pilot** propose les périmètres `global`, `france` et `belgium`. Les trois modes alimentent la même base SQLite persistante ; lancer une collecte nationale enrichit donc l'index existant au lieu de remplacer les données déjà indexées. Pour la Belgique, le workflow transmet le code ISO `BE` à Start.gg ; pour la France, il transmet `FR`. La limite `max_tournaments` reste un plafond de découverte, pas une promesse d'exhaustivité. Les tournois non publiés sur Start.gg ou dont le pays est absent/inexact ne seront pas couverts par le filtre.
 
 
 ## Intégration Supermajor avec l'index Start.gg
