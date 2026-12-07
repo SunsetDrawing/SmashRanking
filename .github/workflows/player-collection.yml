@@ -26,8 +26,10 @@ on:
 permissions:
   contents: write
 
+# Each accepted player request gets its own concurrency group. GitHub keeps only
+# one pending run per group, so a shared group silently cancels older requests.
 concurrency:
-  group: smashranking-data-archives
+  group: player-collection-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -240,7 +242,29 @@ jobs:
             echo "Player archives are already up to date."
           else
             git commit -m "Update player archives: ${{ steps.player.outputs.player_tag }} (${{ inputs.year }})"
-            git push origin "$GIT_BRANCH"
+
+            # Several player collections may finish together. Rebase onto the
+            # latest archive branch and retry so independent player files are
+            # not lost when another run pushes first.
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              git fetch origin "$GIT_BRANCH"
+              if ! git rebase "origin/$GIT_BRANCH"; then
+                git rebase --abort || true
+                echo "Could not rebase archive update onto $GIT_BRANCH." >&2
+                exit 1
+              fi
+              if git push origin "HEAD:$GIT_BRANCH"; then
+                pushed=true
+                break
+              fi
+              echo "Archive push attempt $attempt failed; retrying."
+              sleep "$attempt"
+            done
+            if [ "$pushed" != true ]; then
+              echo "Could not publish player archives after 5 attempts." >&2
+              exit 1
+            fi
           fi
 
       - name: Upload player collection
