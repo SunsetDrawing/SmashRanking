@@ -323,3 +323,41 @@ def test_supermajor_index_rejects_colliding_derived_and_override_ids(tmp_path, m
             output_dir=tmp_path / "out",
             dry_run=True,
         )
+
+
+
+def test_exporter_rejects_collision_between_derived_and_verified_supermajor_ids(tmp_path):
+    from collectors.export_player_search import export_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(
+            player_id TEXT PRIMARY KEY, current_tag TEXT, current_prefix TEXT,
+            startgg_user_id TEXT, startgg_user_slug TEXT
+        );
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT);
+        CREATE TABLE tournaments(tournament_id TEXT, start_at INTEGER);
+        INSERT INTO players VALUES ('10', 'PLAYER10', NULL, NULL, NULL);
+        INSERT INTO players VALUES ('20', 'PLAYER20', NULL, NULL, NULL);
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "20", "supermajor_player_id": "S10", "status": "verified"},
+        ],
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="assigned to both Start.gg players"):
+        export_index(
+            db_path,
+            tmp_path / "index.json",
+            profiles_file=tmp_path / "missing-players.json",
+            supermajor_links_file=links,
+            archives_dir=tmp_path / "missing-archives",
+        )
