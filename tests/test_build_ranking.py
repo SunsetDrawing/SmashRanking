@@ -286,3 +286,74 @@ def test_build_ranking_keeps_singles_events_eligible(tmp_path):
     assert result["classification"] == "STANDARD"
     assert result["excluded"] is False
     assert result["total_score"] == 148.5
+
+def test_build_ranking_falls_back_to_supermajor_placement_when_startgg_missing(tmp_path):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "202",
+        "event": "Singles",
+        "tournament": "Test",
+        "numEntrants": None,
+        "placement": None,
+        "isOnline": False,
+    }])
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "202",
+        "event": {
+            "online": False,
+            "defacto_tier": {"tier": "D"},
+            "num_entrants": 100,
+            "event_status": "COMPLETE",
+            "is_complete": True,
+        },
+        "player": {"placement": 10},
+        "matches": [],
+    }])
+
+    result = build_ranking(
+        startgg_file=startgg,
+        supermajor_file=supermajor,
+        export=False,
+    )[0]
+
+    assert result["placement_startgg"] is None
+    assert result["placement_supermajor"] == 10
+    assert result["placement_used"] == 10
+    assert result["placement_source"] == "supermajor_only"
+    assert result["participants_source"] == "supermajor_only"
+    assert result["base_placement_points"] == 90
+    assert result["placement_score"] == 112.5
+
+
+def test_build_ranking_keeps_startgg_placement_authoritative(tmp_path):
+    startgg = write_json(tmp_path / "startgg.json", [{
+        "eventId": "203",
+        "event": "Singles",
+        "tournament": "Test",
+        "numEntrants": 100,
+        "placement": 8,
+        "isOnline": False,
+    }])
+    supermajor = write_json(tmp_path / "supermajor.json", [{
+        "startgg_event_id": "203",
+        "event": {
+            "online": False,
+            "defacto_tier": {"tier": "D"},
+            "num_entrants": 100,
+            "event_status": "COMPLETE",
+            "is_complete": True,
+        },
+        "player": {"placement": 10},
+        "matches": [],
+    }])
+
+    result = build_ranking(
+        startgg_file=startgg,
+        supermajor_file=supermajor,
+        export=False,
+    )[0]
+
+    assert result["placement_used"] == 8
+    assert result["placement_source"] == "startgg_only"
+    assert "PLACEMENT_DIFFERENT" in result["anomalies"]
+    assert result["base_placement_points"] == 92
+
