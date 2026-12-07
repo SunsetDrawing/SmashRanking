@@ -112,3 +112,73 @@ def test_player_archive_status_reports_missing_archives(monkeypatch):
     assert payload["ready"] is False
     assert payload["status"] == "partial"
     assert payload["missing_files"] == ["data/players/SUNSET/raw/supermajor_2026.json"]
+
+
+def test_player_collection_requires_server_github_token(monkeypatch):
+    monkeypatch.delenv("SMASHRANKING_GITHUB_TOKEN", raising=False)
+    response = client.post(
+        "/api/players/SUNSET/collect",
+        json={"startgg_user_id": 123, "startgg_player_id": 456, "year": 2026},
+    )
+    assert response.status_code == 503
+    assert "pas configuré" in response.json()["detail"]
+
+
+def test_player_collection_rejects_identity_not_in_public_index(monkeypatch):
+    import api.app
+
+    monkeypatch.setenv("SMASHRANKING_GITHUB_TOKEN", "test-token")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"players": [{
+                "tag": "SUNSET",
+                "startgg_user_id": "1409462",
+                "startgg_player_id": "2168458",
+            }]}
+
+    monkeypatch.setattr(api.app.requests, "get", lambda *args, **kwargs: FakeResponse())
+    response = client.post(
+        "/api/players/SUNSET/collect",
+        json={"startgg_user_id": 999, "startgg_player_id": 456, "year": 2026},
+    )
+    assert response.status_code == 422
+
+
+def test_player_collection_dispatches_verified_public_identity(monkeypatch):
+    import api.app
+
+    monkeypatch.setenv("SMASHRANKING_GITHUB_TOKEN", "test-token")
+
+    class FakeIndexResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"players": [{
+                "tag": "SUNSET",
+                "startgg_user_id": "1409462",
+                "startgg_player_id": "2168458",
+            }]}
+
+    class FakeDispatchResponse:
+        status_code = 204
+
+    calls = []
+    monkeypatch.setattr(api.app.requests, "get", lambda *args, **kwargs: FakeIndexResponse())
+    monkeypatch.setattr(
+        api.app.requests,
+        "post",
+        lambda *args, **kwargs: calls.append(kwargs) or FakeDispatchResponse(),
+    )
+    response = client.post(
+        "/api/players/SUNSET/collect",
+        json={"startgg_user_id": 1409462, "startgg_player_id": 2168458, "year": 2026},
+    )
+    assert response.status_code == 200
+    assert response.json()["accepted"] is True
+    assert calls[0]["json"]["inputs"]["player_tag"] == "SUNSET"
+    assert calls[0]["json"]["inputs"]["startgg_player_id"] == "2168458"
