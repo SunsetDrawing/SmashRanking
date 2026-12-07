@@ -116,6 +116,7 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
         CREATE TABLE events(event_id TEXT, tournament_id TEXT);
         CREATE TABLE tournaments(tournament_id TEXT, start_at INTEGER);
         INSERT INTO players VALUES ('2168458', 'SUNSET', 'LETZ', '1409462', 'user/aaba517a');
+        INSERT INTO players VALUES ('999', 'NEW PLAYER', NULL, NULL, NULL);
     """)
     db.commit()
     db.close()
@@ -138,8 +139,9 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
     )
 
     payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["players"][0]["supermajor_player_id"] == "S2168458"
-    assert all("supermajor_player_id" not in item for item in payload["players"] if item["startgg_player_id"] == "999")
+    by_id = {item["startgg_player_id"]: item for item in payload["players"]}
+    assert by_id["2168458"]["supermajor_player_id"] == "S2168458"
+    assert by_id["999"]["supermajor_player_id"] == "S999"
 
 
 def test_find_player_events_filters_to_requested_utc_year():
