@@ -63,6 +63,23 @@ def player_detail(tag: str):
     return serialize_player(player)
 
 
+@app.get("/api/players/{tag}/archive-status")
+def player_archive_status(tag: str, year: int = Query(default=2026, ge=2000, le=2100)):
+    """Check whether both ranking input archives are available for a player."""
+    from api.archive_store import sync_player_archives
+
+    try:
+        missing = sync_player_archives(tag, year)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="La vérification des archives est temporairement indisponible.") from error
+
+    required = [f"data/players/{tag}/raw/event_entrants_{year}.json", f"data/players/{tag}/raw/supermajor_{year}.json"]
+    missing_names = set(missing)
+    available = [path for path in required if path not in missing_names]
+    return {"tag": tag, "year": year, "ready": not missing, "status": "ready" if not missing else ("partial" if available else "unavailable"), "required_files": required, "available_files": available, "missing_files": missing}
+
 @app.post("/api/identity/resolve")
 def resolve_identity(payload: ResolveIdentityRequest):
     """Resolve a public start.gg profile URL using the server-side API token."""
