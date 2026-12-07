@@ -1,3 +1,5 @@
+import os
+import requests
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, HttpUrl
@@ -23,6 +25,12 @@ app.add_middleware(
 
 class ResolveIdentityRequest(BaseModel):
     profile_url: HttpUrl
+
+
+class PlayerCollectionRequest(BaseModel):
+    startgg_user_id: int = Field(gt=0)
+    startgg_player_id: int = Field(gt=0)
+    year: int = Field(ge=2000, le=2100)
 
 
 def serialize_player(player):
@@ -82,6 +90,61 @@ def player_archive_status(tag: str, year: int = Query(default=2026, ge=2000, le=
     missing_names = set(missing)
     available = [path for path in required if path not in missing_names]
     return {"tag": tag, "year": year, "ready": not missing, "status": "ready" if not missing else ("partial" if available else "unavailable"), "required_files": required, "available_files": available, "missing_files": missing}
+
+@app.post("/api/players/{tag}/collect")
+def request_player_collection(tag: str, payload: PlayerCollectionRequest):
+    """Dispatch an archive collection only for an identity in the public player index."""
+    token = os.getenv("SMASHRANKING_GITHUB_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(
+            status_code=503,
+            detail="Le déclenchement des collectes n'est pas configuré sur le serveur.",
+        )
+
+    index_url = "https://raw.githubusercontent.com/SunsetDrawing/SmashRanking/data-archives/site/player-index.json"
+    try:
+        index_response = requests.get(index_url, timeout=15)
+        index_response.raise_for_status()
+        index = index_response.json()
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="L'index public des joueurs est temporairement indisponible.") from error
+
+    matches = [
+        player for player in index.get("players", [])
+        if str(player.get("tag", "")).casefold() == tag.casefold()
+        and str(player.get("startgg_user_id") or "") == str(payload.startgg_user_id)
+        and str(player.get("startgg_player_id") or "") == str(payload.startgg_player_id)
+    ]
+    if len(matches) != 1:
+        raise HTTPException(status_code=422, detail="Le joueur et ses identifiants ne correspondent pas à l'index public.")
+
+    dispatch_url = "https://api.github.com/repos/SunsetDrawing/SmashRanking/actions/workflows/player-collection.yml/dispatches"
+    try:
+        response = requests.post(
+            dispatch_url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json={
+                "ref": "main",
+                "inputs": {
+                    "player_tag": matches[0]["tag"],
+                    "year": str(payload.year),
+                    "startgg_user_id": str(payload.startgg_user_id),
+                    "startgg_player_id": str(payload.startgg_player_id),
+                },
+            },
+            timeout=15,
+        )
+        if response.status_code != 204:
+            raise RuntimeError(f"GitHub workflow dispatch returned HTTP {response.status_code}.")
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="GitHub Actions n'a pas accepté la demande de collecte.") from error
+
+    return {"accepted": True, "tag": matches[0]["tag"], "year": payload.year, "status": "queued"}
+
 
 @app.post("/api/identity/resolve")
 def resolve_identity(payload: ResolveIdentityRequest):
