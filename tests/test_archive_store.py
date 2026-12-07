@@ -47,7 +47,7 @@ def test_sync_player_archives_downloads_and_validates_json(tmp_path, monkeypatch
 def test_sync_player_archives_reports_missing_remote_files(tmp_path, monkeypatch):
     entrants = tmp_path / "raw" / "event_entrants_2026.json"
     supermajor = tmp_path / "raw" / "supermajor_2026.json"
-    paths = SimpleNamespace(event_entrants=entrants, supermajor=supermajor)
+    paths = SimpleNamespace(event_entrants=entrants, supermajor=supermajor, archive_manifest=tmp_path / "raw" / "archive_manifest_2026.json")
     monkeypatch.setattr(archive_store, "get_player_paths", lambda tag, year: paths)
     monkeypatch.setattr(archive_store, "PROJECT_DIR", tmp_path)
     monkeypatch.setattr(archive_store, "requests", SimpleNamespace(
