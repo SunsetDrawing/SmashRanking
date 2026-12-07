@@ -414,6 +414,7 @@ def collect_paginated_events(
         )
 
         page_errors = []
+        page_warnings = []
         for page in range(1, pages + 1):
             expected_count = min(page_size, total_events - ((page - 1) * page_size))
             page_nodes = None
@@ -470,7 +471,7 @@ def collect_paginated_events(
                     str(item.get("id")) for item in nodes
                     if isinstance(item, dict) and item.get("id") is not None
                 ]
-                page_errors.append(
+                page_warnings.append(
                     f"Page {page} toujours incomplète après {max_attempts} tentatives : "
                     f"{len(nodes)}/{expected_count} événements. "
                     f"IDs reçus : {', '.join(returned_ids)}. PageInfo : {last_page_info}."
@@ -501,7 +502,7 @@ def collect_paginated_events(
             page_errors.append(
                 f"Collecte incomplète : {len(all_events)}/{total_events} événements uniques."
             )
-        failure_detail = None if not page_errors else " ".join(page_errors)
+        failure_detail = None if not page_errors else " ".join(page_errors + page_warnings)
 
         if failure_detail is None:
             metadata = {
