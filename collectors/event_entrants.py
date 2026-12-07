@@ -96,13 +96,13 @@ def get_year(timestamp):
     ).year
 
 
-def request_page(session, page, user_id):
+def request_page(session, page, user_id, per_page=PER_PAGE):
     payload = {
         "query": QUERY,
         "variables": {
             "userId": str(user_id),
             "page": page,
-            "perPage": PER_PAGE,
+            "perPage": per_page,
         },
     }
 
@@ -351,91 +351,166 @@ def collect_paginated_events(
     max_attempts=MAX_RETRIES,
     retry_delay=2,
     sleep_fn=time.sleep,
+    fallback_page_sizes=(25, 10),
 ):
-    """Retry underfilled pages while preserving strict completeness checks."""
-    all_events = {}
-    duplicate_ids = []
+    """Collect every event, retrying pages and then restarting with smaller pages.
 
-    for page in range(1, total_pages + 1):
-        expected_count = min(per_page, total_events - ((page - 1) * per_page))
-        if expected_count <= 0:
-            raise RuntimeError(f"Pagination incohérente : page {page} sans résultat attendu.")
+    A smaller page size is a recovery strategy for unstable Start.gg offset
+    pagination. Every strategy starts from page one and must independently
+    produce exactly total_events unique IDs before its result is accepted.
+    """
+    page_sizes = []
+    for size in (per_page, *fallback_page_sizes):
+        size = int(size)
+        if size > 0 and size not in page_sizes:
+            page_sizes.append(size)
 
-        page_nodes = None
-        last_page_info = {}
-        nodes = []
+    if not page_sizes:
+        raise ValueError("Au moins une taille de page positive est requise.")
 
-        for attempt in range(1, max_attempts + 1):
-            user = (
-                first_user
-                if page == 1 and attempt == 1
-                else request_page_fn(session, page, user_id)
-            )
-            connection = user.get("events") or {}
-            info = connection.get("pageInfo") or {}
-            nodes = connection.get("nodes") or []
-            last_page_info = info
+    expected_initial_pages = (total_events + per_page - 1) // per_page
+    if int(total_pages) != expected_initial_pages:
+        raise RuntimeError(
+            "Pagination initiale incohérente : "
+            f"{total_pages} pages annoncées pour {total_events} événements "
+            f"avec {per_page} résultats par page "
+            f"(attendu : {expected_initial_pages})."
+        )
 
-            if int(info.get("page", -1)) != page:
-                raise RuntimeError(
-                    f"Page incorrecte : attendue {page}, reçue {info.get('page')}."
-                )
-            if int(info.get("total", -1)) != total_events:
-                raise RuntimeError(
-                    "Le total annoncé par start.gg a changé pendant "
-                    f"la collecte (page {page} : {info.get('total')} au lieu de {total_events})."
-                )
-            if len(nodes) == expected_count:
-                page_nodes = nodes
-                break
-            if len(nodes) > expected_count:
-                raise RuntimeError(
-                    f"Page {page} surchargée : {len(nodes)} événements reçus, "
-                    f"{expected_count} attendus."
-                )
+    strategy_errors = []
 
-            print(
-                f"Page {page}/{total_pages} sous-remplie : "
-                f"{len(nodes)}/{expected_count} événements "
-                f"(tentative {attempt}/{max_attempts})."
-            )
-            if attempt < max_attempts:
-                sleep_fn(retry_delay * attempt)
-
-        if page_nodes is None:
-            returned_ids = [
-                str(item.get("id"))
-                for item in nodes
-                if isinstance(item, dict) and item.get("id") is not None
-            ]
-            raise RuntimeError(
-                f"Page {page} toujours incomplète après {max_attempts} tentatives : "
-                f"{len(nodes)}/{expected_count} événements. "
-                f"IDs reçus : {', '.join(returned_ids)}. PageInfo : {last_page_info}."
-            )
+    for page_size in page_sizes:
+        pages = (total_events + page_size - 1) // page_size
+        all_events = {}
+        duplicate_ids = []
+        failed_page = None
+        failure_detail = None
 
         print(
-            f"Page {page}/{total_pages} | Événements reçus : {len(page_nodes)} "
-            f"| Total annoncé : {total_events}"
+            f"\nNouvelle stratégie de pagination : "
+            f"{page_size} événements par page ({pages} pages)."
         )
 
-        for event in page_nodes:
-            event_id = str(event["id"])
-            if event_id in all_events:
-                duplicate_ids.append(event_id)
-            else:
-                all_events[event_id] = event
+        for page in range(1, pages + 1):
+            expected_count = min(
+                page_size,
+                total_events - ((page - 1) * page_size),
+            )
+            page_nodes = None
+            last_page_info = {}
+            nodes = []
 
-        if page < total_pages:
-            sleep_fn(0.5)
+            for attempt in range(1, max_attempts + 1):
+                if page == 1 and attempt == 1 and page_size == per_page:
+                    user = first_user
+                else:
+                    user = request_page_fn(
+                        session, page, user_id, page_size
+                    )
 
-    if duplicate_ids or len(all_events) != total_events:
-        raise RuntimeError(
-            "Collecte toujours incomplète après les nouvelles tentatives : "
-            f"{len(all_events)}/{total_events} événements uniques. "
-            f"Doublons entre pages : {', '.join(sorted(set(duplicate_ids))) or 'aucun'}."
+                connection = user.get("events") or {}
+                info = connection.get("pageInfo") or {}
+                nodes = connection.get("nodes") or []
+                last_page_info = info
+
+                if int(info.get("page", -1)) != page:
+                    raise RuntimeError(
+                        f"Page incorrecte : attendue {page}, "
+                        f"reçue {info.get('page')}."
+                    )
+                if int(info.get("total", -1)) != total_events:
+                    raise RuntimeError(
+                        "Le total annoncé par start.gg a changé pendant "
+                        f"la collecte (page {page} : {info.get('total')} "
+                        f"au lieu de {total_events})."
+                    )
+                if info.get("perPage") is not None and int(
+                    info["perPage"]
+                ) != page_size:
+                    raise RuntimeError(
+                        f"Taille de page incorrecte : demandée {page_size}, "
+                        f"reçue {info.get('perPage')}."
+                    )
+
+                if len(nodes) == expected_count:
+                    page_nodes = nodes
+                    break
+                if len(nodes) > expected_count:
+                    raise RuntimeError(
+                        f"Page {page} surchargée : {len(nodes)} événements "
+                        f"reçus, {expected_count} attendus."
+                    )
+
+                print(
+                    f"Page {page}/{pages} sous-remplie : "
+                    f"{len(nodes)}/{expected_count} événements "
+                    f"(tentative {attempt}/{max_attempts})."
+                )
+                if attempt < max_attempts:
+                    sleep_fn(retry_delay * attempt)
+
+            if page_nodes is None:
+                returned_ids = [
+                    str(item.get("id"))
+                    for item in nodes
+                    if isinstance(item, dict) and item.get("id") is not None
+                ]
+                failed_page = page
+                failure_detail = (
+                    f"Page {page} toujours incomplète après "
+                    f"{max_attempts} tentatives : {len(nodes)}/"
+                    f"{expected_count} événements. "
+                    f"IDs reçus : {', '.join(returned_ids)}. "
+                    f"PageInfo : {last_page_info}."
+                )
+                break
+
+            print(
+                f"Page {page}/{pages} | Événements reçus : "
+                f"{len(page_nodes)} | Total annoncé : {total_events}"
+            )
+
+            for event in page_nodes:
+                event_id = str(event["id"])
+                if event_id in all_events:
+                    duplicate_ids.append(event_id)
+                else:
+                    all_events[event_id] = event
+
+            if page < pages:
+                sleep_fn(0.5)
+
+        if failed_page is None and duplicate_ids:
+            failure_detail = (
+                "Doublons détectés entre les pages : "
+                + ", ".join(sorted(set(duplicate_ids)))
+            )
+        elif failed_page is None and len(all_events) != total_events:
+            failure_detail = (
+                f"Collecte incomplète : {len(all_events)}/"
+                f"{total_events} événements uniques."
+            )
+
+        if failure_detail is None:
+            print(
+                f"Pagination validée avec {page_size} résultats par page : "
+                f"{len(all_events)}/{total_events} événements uniques."
+            )
+            return all_events
+
+        strategy_errors.append(
+            f"{page_size}/page : {failure_detail}"
         )
-    return all_events
+        print(
+            f"Échec avec {page_size} résultats par page. "
+            "La collecte complète sera recommencée avec une page plus petite."
+        )
+
+    raise RuntimeError(
+        "Toutes les stratégies de pagination Start.gg ont échoué. "
+        "Aucune archive ne sera promue. Détails : "
+        + " | ".join(strategy_errors)
+    )
 
 
 def collect_event_entrants(player, year=None, reference_file=None):
