@@ -9,6 +9,7 @@ from collectors.supermajor_index import (
     find_player_events,
     load_verified_links,
 )
+from config.players import Player, resolve_supermajor_player_id
 
 
 def test_load_verified_links_ignores_candidates_and_rejected(tmp_path):
@@ -187,3 +188,60 @@ def test_find_player_events_applies_year_filter_to_curated_events():
 
     assert [item["eventId"] for item in events] == ["126"]
     db.close()
+
+
+
+def test_supermajor_id_is_derived_without_manual_profile_value():
+    player = Player(
+        tag="PLAYER",
+        startgg_user_id=123,
+        startgg_player_id=456,
+    )
+
+    assert resolve_supermajor_player_id(player.startgg_player_id) == "S456"
+    assert player.validate_for_supermajor_collection() is True
+
+
+def test_explicit_supermajor_override_is_preserved():
+    assert resolve_supermajor_player_id("456", "CUSTOM-456") == "CUSTOM-456"
+
+
+def test_supermajor_id_derivation_rejects_non_numeric_startgg_ids():
+    with pytest.raises(ValueError, match="Player.id"):
+        resolve_supermajor_player_id("not-a-number")
+
+
+def test_supermajor_index_run_uses_derived_ids_and_verified_overrides(tmp_path, monkeypatch):
+    from collectors import supermajor_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(player_id TEXT PRIMARY KEY);
+        INSERT INTO players VALUES ('10');
+        INSERT INTO players VALUES ('20');
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "10", "supermajor_player_id": "CUSTOM10", "status": "verified"},
+            {"startgg_player_id": "20", "supermajor_player_id": "IGNORED20", "status": "candidate"},
+        ],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {})
+    plan = supermajor_index.run(
+        database=db_path,
+        links_file=links,
+        output_dir=tmp_path / "out",
+        dry_run=True,
+    )
+
+    assert {row["startgg_player_id"]: row["supermajor_player_id"] for row in plan} == {
+        "10": "CUSTOM10",
+        "20": "S20",
+    }
