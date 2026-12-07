@@ -83,9 +83,9 @@ async function calculateRanking(){
           Array.isArray(detail.players)&&detail.players.length
             ?"Joueurs concernés : "+detail.players.map(p=>p.tag||"joueur inconnu").join(", "):null,
           "Réponse API : "+JSON.stringify(detail)
-        ].filter(Boolean).join("\\n")
+        ].filter(Boolean).join("\n")
         :typeof detail==="string"?detail:"Aucun détail exploitable n'a été renvoyé par l'API.";
-      throw new Error("Le serveur a refusé le calcul (HTTP "+response.status+").\\n"+diagnostic);
+      throw new Error("Le serveur a refusé le calcul (HTTP "+response.status+").\n"+diagnostic);
     }
     lastResult=payload;renderResults(payload);$("status").textContent=(payload.partial?"⚠ Classement PARTIEL":"Classement calculé")+" : "+payload.players_count+" joueurs · "+payload.year+" · "+payload.rank_profile;$("resultJson").disabled=false;$("resultCsv").disabled=false;
   }catch(error){$("status").textContent=error.message||"Impossible de joindre l’API SmashRanking."}
