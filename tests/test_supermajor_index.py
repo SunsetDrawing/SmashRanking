@@ -9,6 +9,7 @@ from collectors.supermajor_index import (
     find_player_events,
     load_verified_links,
 )
+from config.players import Player, resolve_supermajor_player_id
 
 
 def test_load_verified_links_ignores_candidates_and_rejected(tmp_path):
@@ -115,6 +116,7 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
         CREATE TABLE events(event_id TEXT, tournament_id TEXT);
         CREATE TABLE tournaments(tournament_id TEXT, start_at INTEGER);
         INSERT INTO players VALUES ('2168458', 'SUNSET', 'LETZ', '1409462', 'user/aaba517a');
+        INSERT INTO players VALUES ('999', 'NEW PLAYER', NULL, NULL, NULL);
     """)
     db.commit()
     db.close()
@@ -137,8 +139,9 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
     )
 
     payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["players"][0]["supermajor_player_id"] == "S2168458"
-    assert all("supermajor_player_id" not in item for item in payload["players"] if item["startgg_player_id"] == "999")
+    by_id = {item["startgg_player_id"]: item for item in payload["players"]}
+    assert by_id["2168458"]["supermajor_player_id"] == "S2168458"
+    assert by_id["999"]["supermajor_player_id"] == "S999"
 
 
 def test_find_player_events_filters_to_requested_utc_year():
@@ -187,3 +190,106 @@ def test_find_player_events_applies_year_filter_to_curated_events():
 
     assert [item["eventId"] for item in events] == ["126"]
     db.close()
+
+
+
+def test_supermajor_id_is_derived_without_manual_profile_value():
+    player = Player(
+        tag="PLAYER",
+        startgg_user_id=123,
+        startgg_player_id=456,
+    )
+
+    assert resolve_supermajor_player_id(player.startgg_player_id) == "S456"
+    assert player.validate_for_supermajor_collection() is True
+
+
+def test_explicit_supermajor_override_is_preserved():
+    assert resolve_supermajor_player_id("456", "CUSTOM-456") == "CUSTOM-456"
+
+
+def test_supermajor_id_derivation_rejects_non_numeric_startgg_ids():
+    with pytest.raises(ValueError, match="Player.id"):
+        resolve_supermajor_player_id("not-a-number")
+
+
+def test_supermajor_index_run_uses_derived_ids_and_verified_overrides(tmp_path, monkeypatch):
+    from collectors import supermajor_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(player_id TEXT PRIMARY KEY);
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO players VALUES ('10');
+        INSERT INTO players VALUES ('20');
+        INSERT INTO players VALUES ('30');
+        INSERT INTO tournaments VALUES ('1', 'Tournament', 1767225600);
+        INSERT INTO events VALUES ('101', '1', 'Singles');
+        INSERT INTO player_appearances VALUES ('10', '101');
+        INSERT INTO player_appearances VALUES ('20', '101');
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "10", "supermajor_player_id": "CUSTOM10", "status": "verified"},
+            {"startgg_player_id": "20", "supermajor_player_id": "IGNORED20", "status": "candidate"},
+        ],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {"101": "SM101"})
+    plan = supermajor_index.run(
+        database=db_path,
+        links_file=links,
+        output_dir=tmp_path / "out",
+        dry_run=True,
+    )
+
+    assert {row["startgg_player_id"]: row["supermajor_player_id"] for row in plan} == {
+        "10": "CUSTOM10",
+        "20": "S20",
+    }
+
+
+
+def test_supermajor_index_rejects_colliding_derived_and_override_ids(tmp_path, monkeypatch):
+    from collectors import supermajor_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(player_id TEXT PRIMARY KEY);
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO players VALUES ('10');
+        INSERT INTO players VALUES ('20');
+        INSERT INTO tournaments VALUES ('1', 'Tournament', 1767225600);
+        INSERT INTO events VALUES ('101', '1', 'Singles');
+        INSERT INTO player_appearances VALUES ('20', '101');
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "10", "supermajor_player_id": "S20", "status": "verified"},
+        ],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {"101": "SM101"})
+    with pytest.raises(SupermajorLinkError, match="same Supermajor player ID"):
+        supermajor_index.run(
+            database=db_path,
+            links_file=links,
+            output_dir=tmp_path / "out",
+            dry_run=True,
+        )

@@ -1,8 +1,9 @@
 """Collect Supermajor match records for Start.gg-indexed players.
 
-Only explicitly verified identity links are queried. Raw Supermajor match payloads
-are preserved so character/game-level fields are not discarded by early parsing.
-This collector does not calculate or modify ranking scores.
+Supermajor IDs are derived from Start.gg Player.id by default. Curator-verified
+registry entries may override the convention for exceptional identities. Raw
+Supermajor match payloads are preserved so character/game-level fields are not
+discarded by early parsing. This collector does not calculate or modify scores.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from collectors.supermajor import (
     load_event_mapping,
     validate_environment,
 )
+from config.players import resolve_supermajor_player_id
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DB = PROJECT_DIR / "data" / "index" / "smashranking_players.sqlite3"
@@ -248,12 +250,47 @@ def run(
     db = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     try:
+        if player_id is None:
+            mapped_event_ids = sorted(event_mapping)
+            indexed_ids = set()
+            if mapped_event_ids:
+                placeholders = ",".join("?" for _ in mapped_event_ids)
+                indexed_ids = {
+                    str(row["player_id"])
+                    for row in db.execute(
+                        f"""
+                        SELECT DISTINCT a.player_id
+                        FROM player_appearances a
+                        JOIN events e ON e.event_id = a.event_id
+                        WHERE e.event_id IN ({placeholders})
+                        """,
+                        mapped_event_ids,
+                    ).fetchall()
+                }
+            # Keep curated identities in the plan even if their appearance is
+            # supplied separately in the curated player-event registry.
+            indexed_ids.update(links)
+        else:
+            exists = db.execute(
+                "SELECT 1 FROM players WHERE player_id = ?",
+                (str(player_id),),
+            ).fetchone()
+            if exists is None:
+                raise ValueError(
+                    f"Start.gg player {player_id} is not present in the player index."
+                )
+            indexed_ids = {str(player_id)}
+
+        # Every eligible indexed Start.gg player gets the conventional S{Player.id}
+        # identity. Curator-verified registry entries remain explicit overrides.
         selected = {
-            key: value for key, value in links.items()
-            if player_id is None or key == str(player_id)
+            key: links.get(key, resolve_supermajor_player_id(key))
+            for key in sorted(indexed_ids)
         }
-        if player_id is not None and not selected:
-            raise ValueError(f"No verified Supermajor link for Start.gg player {player_id}.")
+        if len(set(selected.values())) != len(selected):
+            raise SupermajorLinkError(
+                "Two Start.gg players resolve to the same Supermajor player ID."
+            )
 
         plan = {}
         for key in selected:
@@ -274,6 +311,10 @@ def run(
     with requests.Session() as session:
         session.headers.update(build_headers())
         for startgg_id, supermajor_id in selected.items():
+            # Players without a mapped Supermajor event have nothing to collect.
+            # Their derived identity is still exposed by the public player index.
+            if not plan[startgg_id]:
+                continue
             summaries.append(collect_linked_player(
                 session, startgg_id, supermajor_id, plan[startgg_id], output_dir
             ))

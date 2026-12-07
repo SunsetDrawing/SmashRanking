@@ -2,7 +2,11 @@
 import requests
 
 from config.settings import STARTGG_TOKEN, STARTGG_API_URL
-from config.players import Player, get_player_from_profile_url
+from config.players import (
+    Player,
+    get_player_from_profile_url,
+    resolve_supermajor_player_id,
+)
 
 
 QUERY = """
@@ -139,23 +143,17 @@ def resolve_player_identity(player: Player):
             "Fournissez une URL de profil ou un identifiant manuel."
         )
 
+    resolved["supermajor_player_id"] = resolve_supermajor_player_id(
+        resolved["startgg_player_id"],
+        player.supermajor_player_id,
+    )
     return resolved
 
 
 def validate_supermajor_identity(identity):
-    """
-    Vérifie que l'identifiant Supermajor est disponible.
-
-    Aucune conversion automatique depuis le Player ID start.gg
-    n'est effectuée.
-    """
-
-    supermajor_id = identity.get("supermajor_player_id")
-
-    if not supermajor_id:
-        raise ValueError(
-            f"Identifiant Supermajor manquant pour {identity['tag']}. "
-            "Une saisie manuelle est nécessaire."
-        )
-
+    """Validate that the resolved Start.gg and Supermajor identities exist."""
+    resolve_supermajor_player_id(
+        identity.get("startgg_player_id"),
+        identity.get("supermajor_player_id"),
+    )
     return True
