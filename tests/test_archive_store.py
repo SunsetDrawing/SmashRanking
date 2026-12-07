@@ -28,6 +28,8 @@ def test_sync_player_archives_downloads_and_validates_json(tmp_path, monkeypatch
     requested_urls = []
     def fake_get(url, timeout):
         requested_urls.append(url)
+        if "archive_manifest_" in url:
+            return FakeResponse(payload={"status": "partial", "expected_event_count": 4, "retrieved_event_count": 3})
         return FakeResponse(payload=[{"eventId": "123"}])
 
     monkeypatch.setattr(archive_store, "requests", SimpleNamespace(get=fake_get))
@@ -35,10 +37,11 @@ def test_sync_player_archives_downloads_and_validates_json(tmp_path, monkeypatch
     missing = archive_store.sync_player_archives("Test Player", 2026)
 
     assert missing == []
-    assert len(requested_urls) == 2
+    assert len(requested_urls) == 3
     assert all("Test%2520Player" in url for url in requested_urls)
     assert entrants.exists() and supermajor.exists()
     assert '"eventId": "123"' in entrants.read_text(encoding="utf-8")
+    assert '"status": "partial"' in paths.archive_manifest.read_text(encoding="utf-8")
 
 
 def test_sync_player_archives_reports_missing_remote_files(tmp_path, monkeypatch):
