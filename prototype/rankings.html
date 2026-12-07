@@ -31,7 +31,7 @@ let players=loadRoster();
 let lastResult=null;
 function render(){
   $("count").value=players.length+" joueur"+(players.length>1?"s":"");
-  $("roster").innerHTML=players.length?players.map((p,i)=>'<div class="player"><div><b>'+esc(p.prefix?p.prefix+" ":"")+esc(p.tag)+'</b><small>Start.gg : '+esc(p.startgg_player_id??"non renseigné")+" · Supermajor : "+esc(p.supermajor_player_id??"non renseigné")+'</small><span class="archive-status pending" data-archive-status="'+esc(p.tag)+'">Vérification des archives…</span></div><button class="remove" data-remove="'+i+'" type="button">Retirer</button></div>').join(''):'<div class="empty"><b>Aucun joueur dans le roster.</b><br>Ajoute des joueurs depuis la page Joueurs pour commencer.</div>';
+  $("roster").innerHTML=players.length?players.map((p,i)=>'<div class="player"><div><b>'+esc(p.prefix?p.prefix+" ":"")+esc(p.tag)+'</b><small>Start.gg : '+esc(p.startgg_player_id??"non renseigné")+" · Supermajor : "+esc(p.supermajor_player_id??"non renseigné")+'</small><span class="archive-status pending" data-archive-status="'+esc(p.tag)+'">Vérification des archives…</span></div><div class="actions"><button class="secondary" data-collect="'+i+'" type="button">Rechercher les archives</button><button class="remove" data-remove="'+i+'" type="button">Retirer</button></div></div>').join(''):'<div class="empty"><b>Aucun joueur dans le roster.</b><br>Ajoute des joueurs depuis la page Joueurs pour commencer.</div>';
   refreshArchiveStatuses();
 }
 async function refreshArchiveStatuses(){
@@ -65,6 +65,34 @@ async function calculateRanking(){
   finally{$("calculate").disabled=false}
 }
 $("calculate").addEventListener("click",calculateRanking);
+$("roster").addEventListener("click",async event=>{
+  const button=event.target.closest("[data-collect]");
+  if(!button)return;
+  const player=players[Number(button.dataset.collect)];
+  if(!player)return;
+  if(!player.startgg_user_id||!player.startgg_player_id){
+    $("status").textContent="Collecte impossible : les deux identifiants Start.gg vérifiés sont nécessaires.";
+    return;
+  }
+  button.disabled=true;
+  const original=button.textContent;
+  button.textContent="Demande en cours…";
+  try{
+    const response=await fetch(API_BASE+"/api/players/"+encodeURIComponent(player.tag)+"/collect",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({startgg_user_id:Number(player.startgg_user_id),startgg_player_id:Number(player.startgg_player_id),year:Number($("year").value)})
+    });
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.detail||"La demande de collecte a échoué.");
+    $("status").textContent="Collecte demandée pour "+player.tag+". Les archives seront publiées après validation par GitHub Actions.";
+    button.textContent="Demande envoyée";
+  }catch(error){
+    $("status").textContent=error.message||"Impossible de lancer la collecte.";
+    button.textContent=original;
+    button.disabled=false;
+  }
+});
 $("resultJson").addEventListener("click",()=>{if(!lastResult)return;download("smashranking-power-ranking-"+lastResult.year+".json",JSON.stringify(lastResult,null,2)+"\n","application/json;charset=utf-8")});
 $("resultCsv").addEventListener("click",()=>{if(!lastResult)return;const cols=["position","tag","total_score","placement_points","uf_points","events_total","events_scored","events_excluded","events_unscored","anomaly_count"];const rows=[cols,...lastResult.players.map(p=>cols.map(k=>p[k]??""))];download("smashranking-power-ranking-"+lastResult.year+".csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n","text/csv;charset=utf-8")});
 
