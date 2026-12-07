@@ -28,6 +28,12 @@ def test_summarize_supermajor_events_counts_matches_and_character_sets():
                     "p1_info": {"player_id": "S123", "characters": ["A1339", "A1795"]},
                     "p2_info": {"player_id": "S456", "characters": ["A1453"]},
                 },
+                {
+                    "winner_player_id": "S777",
+                    "loser_player_id": "S888",
+                    "p1_info": {"player_id": "S777", "characters": ["A1275"]},
+                    "p2_info": {"player_id": "S888", "characters": ["A1296"]},
+                },
             ],
         }
     ]
