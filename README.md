@@ -175,12 +175,16 @@ Prévisualiser les joueurs et événements qui seraient interrogés, sans requê
 python -m collectors.supermajor_index --dry-run
 ```
 
-Lancer un pilote pour un joueur explicitement lié :
+Lancer un pilote pour un joueur présent dans l'index Start.gg (l'identifiant Supermajor est dérivé automatiquement) :
 
 ```bash
-python -m collectors.supermajor_index --player-id 2168458
+python -m collectors.supermajor_index --player-id 2168458 --year 2026
 ```
 
 Les variables Supermajor existantes dans `.env` sont requises. Les résultats bruts sont enregistrés sous `data/supermajor/<startgg_player_id>.json`, avec les erreurs par événement dans le fichier voisin `.errors.json`. Les objets de match sont conservés sans projection afin de ne pas perdre d'éventuels champs de personnages, jeux, stages ou Upset Factors. La présence et la complétude de ces champs dépendent des données effectivement retournées par Supermajor.
+
+Les archives joueur normalisées sont exploitées par `collectors.supermajor_profile` pour produire un résumé compact : événements, matchs, victoires, défaites et personnages présents dans les sets. Les compteurs de personnages représentent des sets dans lesquels Supermajor associe le personnage au joueur, pas un nombre de parties individuelles. Les identifiants de personnages Super Smash Bros. Ultimate sont traduits avec `config/supermajor_characters.json` (IDs Start.gg SSBU, préfixés par `A` dans les données Supermajor ; table de référence : https://gist.github.com/4Caden4W/4f788d0145b7dc425b69557f7ef828e3).
+
+Le workflow d'index restaure les archives de la branche `data-archives` avant l'export public. Seuls les résumés agrégés sont publiés dans `prototype/data/player-index.json` ; les payloads de matchs bruts restent dans la branche d'archives.
 
 Le collecteur applique désormais la convention `S + Start.gg Player.id` à tous les joueurs présents dans l'index, sans saisie manuelle obligatoire. Il ne traite toujours que les événements disposant d'une correspondance validée dans `config/supermajor_events.json`. Si Supermajor ne reconnaît pas un identifiant dérivé, l'erreur est consignée par événement ; aucun autre identifiant n'est deviné. Un lien `verified` dans le registre permet de définir explicitement une exception. Cette intégration ne modifie ni les données Start.gg brutes ni le moteur de scoring.

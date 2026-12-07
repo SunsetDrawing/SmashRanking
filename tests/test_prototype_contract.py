@@ -107,3 +107,28 @@ def test_trans_inclusive_brand_identity_is_visible_on_both_pages():
         assert "Les personnes trans ont toute leur place" in html
     assert 'aria-label="Drapeau transgenre"' in index
     assert "Fièrement inclusif" in index
+
+
+
+def test_player_profile_displays_supermajor_match_and_character_summary():
+    html = Path("prototype/index.html").read_text(encoding="utf-8")
+    assert "player.supermajor_stats" in html
+    assert "ACTIVITÉ SUPERMAJOR" in html
+    assert "Matchs archivés" in html
+    assert "sets</small>" in html
+
+
+def test_player_index_workflow_restores_durable_supermajor_archives():
+    workflow = Path(".github/workflows/player-index-pilot.yml").read_text(encoding="utf-8")
+    assert "refs/heads/data-archives" in workflow
+    assert "git archive FETCH_HEAD data/players" in workflow
+    assert "--archives-dir data/players" in workflow
+
+
+def test_supermajor_pilot_supports_derived_ids_without_verified_registry_entry():
+    workflow = Path(".github/workflows/supermajor-player-pilot.yml").read_text(encoding="utf-8")
+    assert "resolve_supermajor_player_id" in workflow
+    assert "supermajor_player_id=supermajor_player_id" in workflow
+    assert "load_verified_links().get" in workflow
+    assert '--year "$YEAR"' in workflow
+    assert "Supermajor player collection pilot" in workflow

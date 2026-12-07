@@ -51,6 +51,18 @@ jobs:
           restore-keys: |
             smashranking-player-index-v1-
 
+      - name: Restore durable Supermajor player archives
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/data-archives >/dev/null 2>&1; then
+            git fetch --no-tags origin data-archives
+            mkdir -p data
+            git archive FETCH_HEAD data/players | tar -x
+            echo "Durable Supermajor player archives restored."
+          else
+            echo "No data-archives branch found; publishing Start.gg-only player profiles."
+          fi
+
       - name: Collect a bounded player-index sample
         env:
           STARTGG_TOKEN: ${{ secrets.STARTGG_TOKEN }}
@@ -71,7 +83,11 @@ jobs:
             --db data/index/smashranking_players.sqlite3 | tee player-index-report.txt
 
       - name: Export public player search index
-        run: python -m collectors.export_player_search --db data/index/smashranking_players.sqlite3 --output prototype/data/player-index.json
+        run: |
+          python -m collectors.export_player_search \
+            --db data/index/smashranking_players.sqlite3 \
+            --output prototype/data/player-index.json \
+            --archives-dir data/players
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

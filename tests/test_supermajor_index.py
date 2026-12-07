@@ -143,6 +143,36 @@ def test_exporter_includes_only_verified_supermajor_ids(tmp_path):
     assert by_id["2168458"]["supermajor_player_id"] == "S2168458"
     assert by_id["999"]["supermajor_player_id"] == "S999"
 
+    archive = tmp_path / "players" / "SUNSET" / "raw" / "supermajor_2026.json"
+    archive.parent.mkdir(parents=True)
+    archive.write_text(json.dumps([{
+        "startgg_event_id": "101",
+        "player": {
+            "player_id": "S2168458",
+            "characters": ["A1339"],
+            "match_wins": 1,
+            "match_losses": 0,
+        },
+        "matches": [{
+            "p1_info": {"player_id": "S2168458", "characters": ["A1339"]},
+            "p2_info": {"player_id": "S999", "characters": ["A1453"]},
+        }],
+    }]), encoding="utf-8")
+
+    export_index(
+        db_path,
+        output,
+        profiles_file=tmp_path / "missing-players.json",
+        supermajor_links_file=links,
+        archives_dir=tmp_path / "players",
+        year=2026,
+    )
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    sunset = next(item for item in payload["players"] if item["startgg_player_id"] == "2168458")
+    assert sunset["supermajor_stats"]["events_collected"] == 1
+    assert sunset["supermajor_stats"]["matches_collected"] == 1
+    assert sunset["supermajor_stats"]["characters"][0]["name"] == "Young Link"
+
 
 def test_find_player_events_filters_to_requested_utc_year():
     db = sqlite3.connect(":memory:")
@@ -292,4 +322,42 @@ def test_supermajor_index_rejects_colliding_derived_and_override_ids(tmp_path, m
             links_file=links,
             output_dir=tmp_path / "out",
             dry_run=True,
+        )
+
+
+
+def test_exporter_rejects_collision_between_derived_and_verified_supermajor_ids(tmp_path):
+    from collectors.export_player_search import export_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(
+            player_id TEXT PRIMARY KEY, current_tag TEXT, current_prefix TEXT,
+            startgg_user_id TEXT, startgg_user_slug TEXT
+        );
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT);
+        CREATE TABLE tournaments(tournament_id TEXT, start_at INTEGER);
+        INSERT INTO players VALUES ('10', 'PLAYER10', NULL, NULL, NULL);
+        INSERT INTO players VALUES ('20', 'PLAYER20', NULL, NULL, NULL);
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "schema_version": 1,
+        "players": [
+            {"startgg_player_id": "20", "supermajor_player_id": "S10", "status": "verified"},
+        ],
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="assigned to both Start.gg players"):
+        export_index(
+            db_path,
+            tmp_path / "index.json",
+            profiles_file=tmp_path / "missing-players.json",
+            supermajor_links_file=links,
+            archives_dir=tmp_path / "missing-archives",
         )
