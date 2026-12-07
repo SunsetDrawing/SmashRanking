@@ -413,6 +413,7 @@ def collect_paginated_events(
             f"{page_size} événements par page ({pages} pages)."
         )
 
+        page_errors = []
         for page in range(1, pages + 1):
             expected_count = min(page_size, total_events - ((page - 1) * page_size))
             page_nodes = None
@@ -443,15 +444,19 @@ def collect_paginated_events(
                     raise RuntimeError(
                         f"Taille de page incorrecte : demandée {page_size}, reçue {info.get('perPage')}."
                     )
+                if len(nodes) > page_size:
+                    raise RuntimeError(
+                        f"Page {page} hors limite : {len(nodes)} événements reçus "
+                        f"pour une taille demandée de {page_size}."
+                    )
 
-                if len(nodes) == expected_count:
+                # Start.gg can return short pages before the advertised final page.
+                # Retry them, but keep the usable records and continue: a later page
+                # may contain the shifted records. Completeness is decided globally
+                # from unique event IDs, not from each page's expected length.
+                if len(nodes) >= expected_count:
                     page_nodes = nodes
                     break
-                if len(nodes) > expected_count:
-                    raise RuntimeError(
-                        f"Page {page} surchargée : {len(nodes)} événements reçus, "
-                        f"{expected_count} attendus."
-                    )
                 print(
                     f"Page {page}/{pages} sous-remplie : {len(nodes)}/{expected_count} "
                     f"(tentative {attempt}/{max_attempts})."
@@ -460,25 +465,16 @@ def collect_paginated_events(
                     sleep_fn(retry_delay * attempt)
 
             if page_nodes is None:
-                # Preserve valid unique nodes from the underfilled page, but never
-                # pretend that later pages were retrieved.
-                for event in nodes:
-                    if isinstance(event, dict) and event.get("id") is not None:
-                        event_id = str(event["id"])
-                        if event_id in all_events:
-                            duplicate_ids.append(event_id)
-                        else:
-                            all_events[event_id] = event
+                page_nodes = nodes
                 returned_ids = [
                     str(item.get("id")) for item in nodes
                     if isinstance(item, dict) and item.get("id") is not None
                 ]
-                failure_detail = (
+                page_errors.append(
                     f"Page {page} toujours incomplète après {max_attempts} tentatives : "
                     f"{len(nodes)}/{expected_count} événements. "
                     f"IDs reçus : {', '.join(returned_ids)}. PageInfo : {last_page_info}."
                 )
-                break
 
             print(
                 f"Page {page}/{pages} | Événements reçus : {len(page_nodes)} "
@@ -486,28 +482,26 @@ def collect_paginated_events(
             )
             for event in page_nodes:
                 if not isinstance(event, dict) or event.get("id") is None:
-                    failure_detail = f"Événement sans identifiant sur la page {page}."
-                    break
+                    page_errors.append(f"Événement sans identifiant sur la page {page}.")
+                    continue
                 event_id = str(event["id"])
                 if event_id in all_events:
                     duplicate_ids.append(event_id)
                 else:
                     all_events[event_id] = event
-            if failure_detail:
-                break
             if page < pages:
                 sleep_fn(0.5)
 
         if duplicate_ids:
-            failure_detail = (
-                (failure_detail + " " if failure_detail else "")
-                + "Doublons détectés entre les pages : "
+            page_errors.append(
+                "Doublons détectés entre les pages : "
                 + ", ".join(sorted(set(duplicate_ids)))
             )
-        if failure_detail is None and len(all_events) != total_events:
-            failure_detail = (
+        if len(all_events) != total_events:
+            page_errors.append(
                 f"Collecte incomplète : {len(all_events)}/{total_events} événements uniques."
             )
+        failure_detail = None if not page_errors else " ".join(page_errors)
 
         if failure_detail is None:
             metadata = {
