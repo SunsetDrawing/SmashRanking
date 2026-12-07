@@ -156,8 +156,8 @@
           "all_rankings": {},
           "defacto_ranking": null,
           "prev_defacto_ranking": null,
-          "alltime_match_wins": 1006,
-          "alltime_match_losses": 697
+          "alltime_match_wins": 1009,
+          "alltime_match_losses": 700
         },
         "win_notability_score": 1.29375,
         "event_info": {
@@ -270,8 +270,8 @@
           "all_rankings": {},
           "defacto_ranking": null,
           "prev_defacto_ranking": null,
-          "alltime_match_wins": 779,
-          "alltime_match_losses": 428
+          "alltime_match_wins": 781,
+          "alltime_match_losses": 431
         },
         "win_notability_score": 1.29375,
         "event_info": {
@@ -571,8 +571,8 @@
           "all_rankings": {},
           "defacto_ranking": null,
           "prev_defacto_ranking": null,
-          "alltime_match_wins": 185,
-          "alltime_match_losses": 174
+          "alltime_match_wins": 194,
+          "alltime_match_losses": 182
         },
         "win_notability_score": 0.7949999999999999,
         "event_info": {
@@ -1408,8 +1408,8 @@
           "all_rankings": {},
           "defacto_ranking": null,
           "prev_defacto_ranking": null,
-          "alltime_match_wins": 947,
-          "alltime_match_losses": 651
+          "alltime_match_wins": 948,
+          "alltime_match_losses": 655
         },
         "win_notability_score": 1.29375,
         "event_info": {
@@ -1927,7 +1927,7 @@
             "A1314",
             "A1766"
           ],
-          "backup_main_character_id": "A1314",
+          "backup_main_character_id": "A1766",
           "country": "FR",
           "state": null,
           "sponsor": null,
@@ -1940,8 +1940,8 @@
           "all_rankings": {},
           "defacto_ranking": null,
           "prev_defacto_ranking": null,
-          "alltime_match_wins": 75,
-          "alltime_match_losses": 83
+          "alltime_match_wins": 76,
+          "alltime_match_losses": 87
         },
         "win_notability_score": 1.29375,
         "event_info": {
