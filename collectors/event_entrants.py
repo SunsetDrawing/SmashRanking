@@ -666,6 +666,7 @@ def collect_event_entrants(player, year=None, reference_file=None, allow_partial
         "tag": player.tag,
         "year": year,
         "source": "start.gg",
+        "inventory_scope": "all_startgg_user_events",
         "status": "complete" if complete else "partial",
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "expected_event_count": pagination["expected_event_count"],
