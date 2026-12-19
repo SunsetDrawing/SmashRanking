@@ -133,14 +133,19 @@ def load_archived_player_events(
         if not isinstance(item, dict):
             raise ValueError("Each archived Start.gg event must be an object.")
         event_id = str(item.get("eventId", "")).strip()
-        if not event_id or event_id not in event_mapping or event_id in seen:
+        if not event_id or event_id in seen:
             continue
         seen.add(event_id)
+        # Supermajor currently mirrors Start.gg event IDs with an "S" prefix.
+        # Prefer an explicit curated mapping, but allow archive-derived candidates
+        # so newly collected events are tested against the live API. fetch_event()
+        # validates both returned IDs before any payload is accepted.
+        supermajor_event_id = event_mapping.get(event_id, f"S{event_id}")
         result.append({
             "eventId": event_id,
             "event": str(item.get("event", "Unknown event")),
             "tournament": str(item.get("tournament", "Unknown tournament")),
-            "supermajor_event_id": event_mapping[event_id],
+            "supermajor_event_id": supermajor_event_id,
             "year": year,
         })
     return result
