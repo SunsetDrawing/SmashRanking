@@ -156,6 +156,7 @@ jobs:
             --db data/index/smashranking_players.sqlite3 \
             --player-id "${{ steps.player.outputs.startgg_player_id }}" \
             --year "${{ inputs.year }}" \
+            --player-archive "data/players/${{ steps.player.outputs.player_tag }}/raw/event_entrants_${{ inputs.year }}.json" \
             --output-dir "$STAGING_DIR" \
             | tee supermajor-collection-report.json
           python - <<'PY'
