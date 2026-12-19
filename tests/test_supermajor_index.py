@@ -410,3 +410,45 @@ def test_exporter_rejects_collision_between_derived_and_verified_supermajor_ids(
             supermajor_links_file=links,
             archives_dir=tmp_path / "missing-archives",
         )
+
+
+def test_run_includes_mapped_events_from_fresh_player_archive(tmp_path, monkeypatch):
+    from collectors import supermajor_index
+
+    db_path = tmp_path / "players.sqlite3"
+    db = sqlite3.connect(db_path)
+    db.executescript("""
+        CREATE TABLE players(player_id TEXT PRIMARY KEY);
+        CREATE TABLE tournaments(tournament_id TEXT, name TEXT, start_at INTEGER);
+        CREATE TABLE events(event_id TEXT, tournament_id TEXT, name TEXT);
+        CREATE TABLE player_appearances(player_id TEXT, event_id TEXT);
+        INSERT INTO players VALUES ('3801325');
+    """)
+    db.commit()
+    db.close()
+
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({"schema_version": 1, "players": []}), encoding="utf-8")
+    archive = tmp_path / "event_entrants_2026.json"
+    archive.write_text(json.dumps([
+        {"eventId": "1540274", "tournament": "Bett-Em-All #2", "event": "Singles"},
+        {"eventId": "9999999", "tournament": "Unmapped event", "event": "Singles"},
+    ]), encoding="utf-8")
+
+    monkeypatch.setattr(supermajor_index, "load_event_mapping", lambda: {
+        "1540274": "S1540274", "1513677": "S1513677"
+    })
+    plan = supermajor_index.run(
+        database=db_path,
+        links_file=links,
+        player_id="3801325",
+        year=2026,
+        player_archive=archive,
+        dry_run=True,
+    )
+
+    assert plan == [{
+        "startgg_player_id": "3801325",
+        "supermajor_player_id": "S3801325",
+        "mapped_events": 1,
+    }]
