@@ -117,6 +117,35 @@ def load_curated_player_events(
     return result
 
 
+def load_archived_player_events(
+    archive_path: str | Path,
+    event_mapping: dict[str, str],
+    year: int | None = None,
+) -> list[dict[str, Any]]:
+    """Load this player's freshly collected Start.gg events with known Supermajor mappings."""
+    source = Path(archive_path)
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(payload, list):
+        raise ValueError("Player Start.gg event archive must contain a list.")
+    result = []
+    seen = set()
+    for item in payload:
+        if not isinstance(item, dict):
+            raise ValueError("Each archived Start.gg event must be an object.")
+        event_id = str(item.get("eventId", "")).strip()
+        if not event_id or event_id not in event_mapping or event_id in seen:
+            continue
+        seen.add(event_id)
+        result.append({
+            "eventId": event_id,
+            "event": str(item.get("event", "Unknown event")),
+            "tournament": str(item.get("tournament", "Unknown tournament")),
+            "supermajor_event_id": event_mapping[event_id],
+            "year": year,
+        })
+    return result
+
+
 def find_player_events(
     db: sqlite3.Connection,
     startgg_player_id: str,
@@ -254,6 +283,7 @@ def run(
     player_id: str | None = None,
     year: int | None = None,
     dry_run: bool = False,
+    player_archive: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     db_path = Path(database)
     if not db_path.is_file():
@@ -309,6 +339,8 @@ def run(
         plan = {}
         for key in selected:
             curated = load_curated_player_events(key, event_mapping)
+            if player_archive is not None and (player_id is None or key == str(player_id)):
+                curated.extend(load_archived_player_events(player_archive, event_mapping, year))
             plan[key] = find_player_events(db, key, event_mapping, curated, year)
     finally:
         db.close()
@@ -343,6 +375,7 @@ def main() -> int:
     parser.add_argument("--player-id", help="Limit to one Start.gg player ID.")
     parser.add_argument("--year", type=int, help="Limit events to the UTC tournament year.")
     parser.add_argument("--dry-run", action="store_true", help="List verified links and mapped events without API requests.")
+    parser.add_argument("--player-archive", help="Include mapped events from this player’s freshly collected Start.gg archive.")
     args = parser.parse_args()
     summaries = run(
         database=args.db,
@@ -351,6 +384,7 @@ def main() -> int:
         player_id=args.player_id,
         year=args.year,
         dry_run=args.dry_run,
+        player_archive=args.player_archive,
     )
     print(json.dumps(summaries, ensure_ascii=False, indent=2))
     return 0
