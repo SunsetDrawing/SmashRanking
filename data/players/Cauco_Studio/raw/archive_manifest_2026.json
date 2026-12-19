@@ -1,0 +1,18 @@
+{
+    "schema_version": 1,
+    "tag": "Cauco_Studio",
+    "year": 2026,
+    "source": "start.gg",
+    "inventory_scope": "all_startgg_user_events",
+    "status": "complete",
+    "collected_at": "2026-12-19T18:47:07.792319+00:00",
+    "expected_event_count": 39,
+    "retrieved_event_count": 39,
+    "missing_event_count": 0,
+    "events_for_year_retrieved": 5,
+    "missing_entrant_count": 0,
+    "missing_entrants": [],
+    "page_size": 50,
+    "pagination_errors": [],
+    "pagination_warnings": []
+}
