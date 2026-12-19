@@ -111,12 +111,13 @@ jobs:
       - name: Commit the public player index
         run: |
           set -euo pipefail
-          mkdir -p archive-repo/site
+          mkdir -p archive-repo/site archive-repo/index
           cp prototype/data/player-index.json archive-repo/site/player-index.json
+          gzip -9 -c data/index/smashranking_players.sqlite3 > archive-repo/index/smashranking_players.sqlite3.gz
           cd archive-repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/player-index.json
+          git add site/player-index.json index/smashranking_players.sqlite3.gz
           if git diff --cached --quiet; then
             echo "The public player index is already up to date."
           else

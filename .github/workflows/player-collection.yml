@@ -92,6 +92,22 @@ jobs:
           restore-keys: |
             smashranking-player-index-v1-
 
+      - name: Restore durable player index from data-archives
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/data-archives >/dev/null 2>&1; then
+            git fetch --no-tags origin data-archives
+            if git cat-file -e FETCH_HEAD:index/smashranking_players.sqlite3.gz 2>/dev/null; then
+              mkdir -p data/index
+              git show FETCH_HEAD:index/smashranking_players.sqlite3.gz | gzip -dc > data/index/smashranking_players.sqlite3
+              echo "Durable SQLite player index restored from data-archives."
+            else
+              echo "No durable SQLite index on data-archives yet; falling back to the Actions cache."
+            fi
+          else
+            echo "No data-archives branch found; falling back to the Actions cache."
+          fi
+
       - name: Validate index and verified Supermajor link
         run: |
           if [ ! -s data/index/smashranking_players.sqlite3 ]; then
