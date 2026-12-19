@@ -450,5 +450,5 @@ def test_run_includes_mapped_events_from_fresh_player_archive(tmp_path, monkeypa
     assert plan == [{
         "startgg_player_id": "3801325",
         "supermajor_player_id": "S3801325",
-        "mapped_events": 1,
+        "mapped_events": 2,
     }]
