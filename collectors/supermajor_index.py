@@ -249,14 +249,28 @@ def collect_linked_player(
 
     for index, event_info in enumerate(events, start=1):
         try:
-            # fetch_event validates that Supermajor returned the requested player
-            # and event IDs. Match payloads are kept intact, including characters.
-            result = fetcher(
-                session=session,
-                event_info=event_info,
-                player_id=supermajor_player_id,
-                supermajor_event_id=event_info["supermajor_event_id"],
-            )
+            # Retry only transient transport failures and upstream 5xx responses.
+            # Invalid requests and other permanent errors are recorded immediately.
+            max_attempts = 3
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    # fetch_event validates the returned player and event IDs.
+                    result = fetcher(
+                        session=session,
+                        event_info=event_info,
+                        player_id=supermajor_player_id,
+                        supermajor_event_id=event_info["supermajor_event_id"],
+                    )
+                    break
+                except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+                    if attempt >= max_attempts:
+                        raise
+                    time.sleep(1.0 * (2 ** (attempt - 1)))
+                except requests.exceptions.HTTPError as exc:
+                    status = exc.response.status_code if exc.response is not None else None
+                    if status not in {500, 502, 503, 504} or attempt >= max_attempts:
+                        raise
+                    time.sleep(1.0 * (2 ** (attempt - 1)))
             results.append(result)
         except Exception as exc:  # preserve per-event progress and continue
             errors.append({
