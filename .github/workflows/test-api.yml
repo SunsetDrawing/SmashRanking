@@ -13,6 +13,7 @@ on:
       - feature/global-player-index
       - feature/configurable-tournament-ranks
       - fix/player-search-api-fallback
+      - feature/power-ranking-api-browser-test
 
 permissions:
   contents: read
@@ -53,3 +54,5 @@ jobs:
           exit 1
       - name: Run browser search tests
         run: node tests/browser_search_fallback.mjs
+      - name: Run Power Ranking browser tests
+        run: node tests/browser_power_ranking.mjs
