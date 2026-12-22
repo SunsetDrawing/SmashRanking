@@ -452,3 +452,77 @@ def test_run_includes_mapped_events_from_fresh_player_archive(tmp_path, monkeypa
         "supermajor_player_id": "S3801325",
         "mapped_events": 2,
     }]
+
+
+
+def test_collect_linked_player_retries_transient_http_errors(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import requests
+    from collectors import supermajor_index
+
+    monkeypatch.setattr(supermajor_index.time, "sleep", lambda _seconds: None)
+    calls = []
+
+    def flaky_fetcher(session, event_info, player_id, supermajor_event_id):
+        calls.append(1)
+        if len(calls) < 3:
+            response = SimpleNamespace(status_code=500)
+            raise requests.HTTPError("server error", response=response)
+        return {
+            "startgg_event_id": event_info["eventId"],
+            "supermajor_event_id": supermajor_event_id,
+            "matches": [{"id": "match-1"}],
+            "match_count": 1,
+        }
+
+    summary = collect_linked_player(
+        object(),
+        "3149867",
+        "S3149867",
+        [{
+            "eventId": "101",
+            "event": "Singles",
+            "tournament": "Tournament A",
+            "supermajor_event_id": "S101",
+        }],
+        output_dir=tmp_path,
+        fetcher=flaky_fetcher,
+        delay=0,
+    )
+
+    assert len(calls) == 3
+    assert summary["events_collected"] == 1
+    assert summary["errors"] == 0
+
+
+def test_collect_linked_player_does_not_retry_permanent_http_errors(tmp_path):
+    from types import SimpleNamespace
+    import requests
+
+    calls = []
+
+    def failing_fetcher(session, event_info, player_id, supermajor_event_id):
+        calls.append(1)
+        raise requests.HTTPError(
+            "bad request",
+            response=SimpleNamespace(status_code=400),
+        )
+
+    summary = collect_linked_player(
+        object(),
+        "3149867",
+        "S3149867",
+        [{
+            "eventId": "101",
+            "event": "Singles",
+            "tournament": "Tournament A",
+            "supermajor_event_id": "S101",
+        }],
+        output_dir=tmp_path,
+        fetcher=failing_fetcher,
+        delay=0,
+    )
+
+    assert len(calls) == 1
+    assert summary["events_collected"] == 0
+    assert summary["errors"] == 1
