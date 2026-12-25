@@ -1,0 +1,18 @@
+{
+    "schema_version": 1,
+    "tag": "Ino",
+    "year": 2026,
+    "source": "start.gg",
+    "inventory_scope": "all_startgg_user_events",
+    "status": "complete",
+    "collected_at": "2026-12-25T12:11:04.630348+00:00",
+    "expected_event_count": 120,
+    "retrieved_event_count": 120,
+    "missing_event_count": 0,
+    "events_for_year_retrieved": 9,
+    "missing_entrant_count": 0,
+    "missing_entrants": [],
+    "page_size": 50,
+    "pagination_errors": [],
+    "pagination_warnings": []
+}

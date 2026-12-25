@@ -1,0 +1,110 @@
+[
+    {
+        "eventId": "1746227",
+        "tournament": "SD GATE : Edition Randomiser",
+        "event": "SD GATE",
+        "entrantId": 25156125,
+        "entrantName": "DOUCHES | Ino",
+        "seed": 15,
+        "placement": 17,
+        "numEntrants": 29,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1739357",
+        "tournament": "Midweek Mashing #131",
+        "event": "Ultimate Singles",
+        "entrantId": 25061191,
+        "entrantName": "DOUCHES | Ino",
+        "seed": 13,
+        "placement": 9,
+        "numEntrants": 28,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1731639",
+        "tournament": "TNJ Tuesday #90",
+        "event": "Ultimate Singles",
+        "entrantId": 24981578,
+        "entrantName": "DOUCHES | Mogzuya",
+        "seed": 18,
+        "placement": 17,
+        "numEntrants": 37,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1713668",
+        "tournament": "LEMJI Smash Arena #2",
+        "event": "SSBU 1v1",
+        "entrantId": 25044822,
+        "entrantName": "DOUCHES | Ino",
+        "seed": 1,
+        "placement": 1,
+        "numEntrants": 16,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1670078",
+        "tournament": "Champi Série #142",
+        "event": "Champi Étoile",
+        "entrantId": 24146389,
+        "entrantName": "DOUCHES | Bowser le Mogger",
+        "seed": 7,
+        "placement": 7,
+        "numEntrants": 11,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1665922",
+        "tournament": "The Character Crisis Championship",
+        "event": "Character Crisis Championship",
+        "entrantId": 24206521,
+        "entrantName": "DOUCHES | Bowser le Mogger",
+        "seed": 19,
+        "placement": 17,
+        "numEntrants": 37,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1633528",
+        "tournament": "Arcalux 2026 - Geek & Gaming Convention",
+        "event": "Super Smash Bros - Singles",
+        "entrantId": 23872316,
+        "entrantName": "DOUCHES | Bowser le Mogger",
+        "seed": 20,
+        "placement": 13,
+        "numEntrants": 42,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1540274",
+        "tournament": "Bett-Em-All #2 - MJC Bettembourg",
+        "event": "Super Smash Bros Singles",
+        "entrantId": 22424689,
+        "entrantName": "Inoryuma",
+        "seed": 14,
+        "placement": 13,
+        "numEntrants": 47,
+        "isOnline": false,
+        "videogame": "Super Smash Bros. Ultimate"
+    },
+    {
+        "eventId": "1338430",
+        "tournament": "Century Smash [OLD]",
+        "event": "Smash Ultimate Singles #91 - 3/22/25",
+        "entrantId": 19581649,
+        "entrantName": "DOUCHES | Inoryuma",
+        "seed": 52,
+        "placement": 17,
+        "numEntrants": 89,
+        "isOnline": true,
+        "videogame": "Super Smash Bros. Ultimate"
+    }
+]
