@@ -24,6 +24,14 @@
       "startgg_player_id": 222927,
       "enabled": true,
       "prefix": "LG"
+    },
+    {
+      "tag": "Ino",
+      "startgg_user_id": 2161907,
+      "startgg_player_id": 3373633,
+      "supermajor_player_id": "S3373633",
+      "enabled": true,
+      "main_character": "Kazuya"
     }
   ]
 }
