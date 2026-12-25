@@ -77,3 +77,48 @@ def test_character_map_contains_verified_ultimate_character_ids():
     assert names["A1339"] == "Young Link"
     assert names["A1453"] == "Joker"
     assert names["A1795"] == "Aegis"
+
+def test_load_player_summary_skips_archive_for_colliding_tag(tmp_path):
+    from collectors.supermajor_profile import load_player_summary
+
+    raw = tmp_path / "Dandelion" / "raw"
+    raw.mkdir(parents=True)
+    (raw / "supermajor_2026.json").write_text(
+        json.dumps([
+            {"player": {"player_id": "S3149867", "match_wins": 1}, "matches": []}
+        ]),
+        encoding="utf-8",
+    )
+
+    summary = load_player_summary(
+        player_tag="Dandelion",
+        startgg_player_id="517358",
+        supermajor_player_id="S517358",
+        year=2026,
+        archives_dir=tmp_path,
+    )
+
+    assert summary is None
+
+
+def test_load_player_summary_keeps_matching_archive(tmp_path):
+    from collectors.supermajor_profile import load_player_summary
+
+    raw = tmp_path / "Dandelion" / "raw"
+    raw.mkdir(parents=True)
+    (raw / "supermajor_2026.json").write_text(
+        json.dumps([
+            {"player": {"player_id": "S3149867", "match_wins": 1}, "matches": []}
+        ]),
+        encoding="utf-8",
+    )
+
+    summary = load_player_summary(
+        player_tag="Dandelion",
+        startgg_player_id="3149867",
+        supermajor_player_id="S3149867",
+        year=2026,
+        archives_dir=tmp_path,
+    )
+
+    assert summary["match_wins"] == 1
