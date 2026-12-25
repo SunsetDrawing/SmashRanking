@@ -1,0 +1,26 @@
+[
+  {
+    "eventId": "1506342",
+    "tournament": "MUC MASTERS #2",
+    "event": "Ladder SSBU (inscription après bracket) [Samedi]",
+    "error": "500 Server Error: Internal Server Error for url: https://slpurukxtnleofuopadw.supabase.co/functions/v1/player-at-event-v2"
+  },
+  {
+    "eventId": "1612816",
+    "tournament": "The Flamin'Goat X - Smash à Lez x MES Esport",
+    "event": "2v2",
+    "error": "500 Server Error: Internal Server Error for url: https://slpurukxtnleofuopadw.supabase.co/functions/v1/player-at-event-v2"
+  },
+  {
+    "eventId": "1664969",
+    "tournament": "Crew Battle Evolution",
+    "event": "Crew Battle Evolution",
+    "error": "500 Server Error: Internal Server Error for url: https://slpurukxtnleofuopadw.supabase.co/functions/v1/player-at-event-v2"
+  },
+  {
+    "eventId": "1705917",
+    "tournament": "MUC MASTERS : ULTIMATE EDITION",
+    "event": "Ultimate Doubles [Samedi]",
+    "error": "500 Server Error: Internal Server Error for url: https://slpurukxtnleofuopadw.supabase.co/functions/v1/player-at-event-v2"
+  }
+]
