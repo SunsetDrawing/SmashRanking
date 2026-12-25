@@ -200,6 +200,7 @@ jobs:
           NORMALIZED="data/processed/supermajor/${PLAYER_ID}.json"
           python -m collectors.supermajor_normalize --input "$RAW" --output "$NORMALIZED"
           python - <<'PY'
+          import json
           import os
           from pathlib import Path
           import shutil
