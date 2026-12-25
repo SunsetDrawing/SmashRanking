@@ -172,10 +172,22 @@ jobs:
               errors = int(player.get("errors", 0))
               if examined == 0:
                   raise SystemExit("No mapped Supermajor events were found for this player.")
-              if errors or collected != examined:
+              if collected == 0:
                   raise SystemExit(
-                      f"Supermajor collection incomplete: {collected}/{examined} events, {errors} errors."
+                      f"Supermajor collection produced no usable events: 0/{examined}, {errors} errors."
                   )
+              if collected > examined or collected + errors != examined:
+                  raise SystemExit(
+                      "Inconsistent Supermajor collection report: "
+                      f"{collected} collected + {errors} errors for {examined} examined."
+                  )
+              if errors:
+                  print(
+                      "::warning::Supermajor archive is partial but usable: "
+                      f"{collected}/{examined} events collected; {errors} errors retained."
+                  )
+              else:
+                  print(f"Supermajor archive complete: {collected}/{examined} events.")
           PY
 
       - name: Normalize Supermajor data into the player archive
@@ -195,10 +207,9 @@ jobs:
           paths = get_player_paths(os.environ["PLAYER_TAG"], int(os.environ["YEAR"]))
           paths.create_directories()
           candidate = Path("data/processed/supermajor") / f"{os.environ['PLAYER_ID']}.json"
+          proposed = json.loads(candidate.read_text(encoding="utf-8"))
           if paths.supermajor.exists():
-              import json
               existing = json.loads(paths.supermajor.read_text(encoding="utf-8"))
-              proposed = json.loads(candidate.read_text(encoding="utf-8"))
               if existing != proposed:
                   raise SystemExit(
                       f"Existing Supermajor archive differs; refusing to overwrite: {paths.supermajor}"
@@ -209,6 +220,19 @@ jobs:
               shutil.copy2(candidate, temporary)
               temporary.replace(paths.supermajor)
               print(f"New isolated Supermajor archive created: {paths.supermajor}")
+
+          # Keep the per-event failures beside the usable partial archive so
+          # downstream consumers can distinguish missing data from zero matches.
+          errors_candidate = Path("data/processed/supermajor/staging") / f"{os.environ['PLAYER_ID']}.errors.json"
+          if not errors_candidate.is_file():
+              raise SystemExit(f"Supermajor error report missing: {errors_candidate}")
+          errors = json.loads(errors_candidate.read_text(encoding="utf-8"))
+          if not isinstance(errors, list):
+              raise SystemExit("Supermajor error report must be a JSON list.")
+          errors_temporary = paths.supermajor_errors.with_suffix(paths.supermajor_errors.suffix + ".tmp")
+          shutil.copy2(errors_candidate, errors_temporary)
+          errors_temporary.replace(paths.supermajor_errors)
+          print(f"Preserved {len(errors)} Supermajor collection errors: {paths.supermajor_errors}")
           PY
 
       - name: Publish validated player archives
@@ -298,6 +322,18 @@ jobs:
           else:
               shutil.copy2(supermajor_source, supermajor_destination)
           print(f"Prepared {supermajor_destination}")
+
+          # Always publish the latest error report with the archive. An empty
+          # list explicitly means that no event failed in this collection.
+          errors_source = paths.supermajor_errors
+          if not errors_source.is_file():
+              raise SystemExit(f"Supermajor error report missing: {errors_source}")
+          errors = json.loads(errors_source.read_text(encoding="utf-8"))
+          if not isinstance(errors, list):
+              raise SystemExit("Supermajor error report must be a JSON list.")
+          errors_destination = destination_root / paths.supermajor_errors.name
+          shutil.copy2(errors_source, errors_destination)
+          print(f"Prepared {errors_destination} ({len(errors)} errors recorded)")
           PY
 
           cd archive-repo
