@@ -195,6 +195,18 @@ def load_player_summary(
 
     events = json.loads(source.read_text(encoding="utf-8"))
     expected_player_id = supermajor_player_id or f"S{startgg_player_id}"
+    # Archive directories are keyed by display tag for backwards compatibility.
+    # Tags are not globally unique, so a different indexed player may resolve to
+    # the same directory. Never attach another player's Supermajor data.
+    archive_player_ids = {
+        str(event.get("player", {}).get("player_id", "")).strip()
+        for event in events
+        if isinstance(event, dict) and isinstance(event.get("player"), dict)
+    }
+    archive_player_ids.discard("")
+    if archive_player_ids and archive_player_ids != {str(expected_player_id)}:
+        return None
+
     summary = summarize_player_events(
         events,
         expected_player_id=expected_player_id,
